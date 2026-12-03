@@ -31,17 +31,9 @@ function renderClientMatBlock(jobId, lines) {
       <td>${inCondPill(l.condition)}${l.note ? '<div class="small">' + escapeHtml(l.note) + '</div>' : ''}${l.photo ? `<button class="btn outline sm" onclick="viewReceiptPhoto('${encodeURIComponent(l.photo)}')">View photo</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   return `<div class="mr-block">${head}
     ${lines.map((l) => `<div class="mr-line cm-line" data-job="${jobId}" data-line="${l.id}" data-expected="${l.qty_expected ?? ''}" ${l.condition ? 'data-cond="' + l.condition + '"' : ''}>
-      <div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div class="mr-item"><strong>${escapeHtml(l.item)}</strong>${l.source === 'added' ? ' <span class="small">(added on arrival)</span>' : ''}${l.details_missing ? ' <span class="badge amber">Details missing — write what arrived in the note</span>' : ''}</div>
-        <div class="small">${inCondPill(l.condition)}${l.checked_by ? ' · ' + escapeHtml(l.checked_by) : ''}</div></div>
-      <div class="mr-line-inputs">
-        <div class="mr-expect"><span class="mr-expect-l">Expected</span><span class="mr-expect-n">${l.qty_expected ?? '—'} <small>${escapeHtml(l.unit || '')}</small></span></div>
-        <label class="small">Correct item received<input type="number" min="0" step="any" class="mrQty" value="${l.condition ? l.qty_received : ''}" placeholder="0"></label>
-        <div class="mr-cond">${[['ok', 'OK'], ['short', 'Short'], ['wrong_item', 'Wrong item']].map(([v, t]) => `<button type="button" class="mr-cond-btn ${l.condition === v ? 'on ' + v : ''}" data-v="${v}" onclick="mrSetCond(this,'${v}')">${t}</button>`).join('')}</div>
-        <input type="text" class="mrNote" placeholder="Note — what is short, damaged or wrong" value="${escapeHtml(l.note || '')}">
-        <div class="mrPhotoWrap" style="${['damaged', 'wrong_item'].includes(l.condition) ? '' : 'display:none;'}">
-          <label class="small">Photo (required for damaged or wrong item)<input type="file" accept="image/*" capture="environment" class="mrPhoto"></label>
-          ${l.photo ? `<button class="btn outline sm" onclick="viewReceiptPhoto('${encodeURIComponent(l.photo)}')">View saved photo</button>` : ''}</div>
-      </div></div>`).join('')}
+      ${mrLineRow('<strong>' + escapeHtml(l.item) + '</strong>' + (l.source === 'added' ? ' <span class="small">(added on arrival)</span>' : '') + (l.details_missing ? ' <span class="badge amber">Details missing — write what arrived in the note</span>' : '') + (l.checked_by ? ' <span class="small">· checked by ' + escapeHtml(l.checked_by) + '</span>' : ''),
+        l.qty_expected, null, l.unit, l.qty_received, l.condition, l.note, l.photo)}
+      </div>`).join('')}
     <div style="display:flex;justify-content:flex-end;margin-top:10px;"><button class="btn primary sm" onclick="clientMatSubmit('${jobId}')">Confirm client materials</button></div></div>`;
 }
 async function clientMatAdd(jobId) {
@@ -56,10 +48,11 @@ async function clientMatSubmit(jobId) {
   for (const row of rows) {
     const qEl = row.querySelector('.mrQty'); if (qEl.value === '' && !row.dataset.cond) continue;   // not checked yet — skip
     const qty = qEl.value === '' ? 0 : Number(qEl.value);
-    const cond = row.dataset.cond || ((row.querySelector('.mr-cond-btn.on') || {}).dataset || {}).v || '';
+    const cond = row.dataset.cond || '';
     const item = row.querySelector('strong').textContent;
-    if (!cond) return toast('Mark ' + item + ' as OK, Short, Damaged or Wrong item.', 'error');
-    const note = row.querySelector('.mrNote').value.trim();
+    if (!cond) return toast('Enter how many arrived for ' + item + '.', 'error');
+    let note = row.querySelector('.mrNote').value.trim();
+    if (cond === 'short' && !note) note = 'Short — ' + qty + ' of ' + row.dataset.expected + ' arrived';   // the number says it; no typing needed
     if (cond !== 'ok' && !note) return toast('Add a note for ' + item + '.', 'error');
     const line = { id: row.dataset.line, qty, condition: cond, note: note || null };
     if (['damaged', 'wrong_item'].includes(cond)) {

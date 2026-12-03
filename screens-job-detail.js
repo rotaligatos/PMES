@@ -494,48 +494,66 @@ function renderMRBlocks(mrs) {
         </tbody></table></div>`;
     }
     return `<div class="mr-block">${head}
-      <p class="small" style="margin-top:8px;">Check every item: count how many of the <strong>right item</strong> arrived, then mark it <strong>OK</strong>, <strong>Short</strong> (say what is missing) or <strong>Wrong item</strong> (say what came instead, take a photo). QA checks quality afterwards.</p>
+      <p class="small" style="margin-top:8px;">Type how many of the <strong>right item</strong> arrived — it shows OK or Short by itself. Tick <strong>Wrong item</strong> only if something else came (say what, take a photo). QA checks quality afterwards.</p>
       ${lines.map((l) => {
         const can = l.issued > 0;
         const cond = l.condition || '';
-        return `<div class="mr-line" data-mr="${m.id}" data-line="${l.id}" data-issued="${l.issued}">
-          <div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div class="mr-item">${itemCell(l)}</div><div>${condPill(l)}</div></div>
-          ${can ? `<div class="mr-line-inputs">
-            <div class="mr-expect"><span class="mr-expect-l">Expected</span><span class="mr-expect-n">${l.issued} <small>${escapeHtml(l.unit || '')}</small></span>${Number(l.qty) !== Number(l.issued) ? '<span class="mr-expect-s">of ' + l.qty + ' ordered</span>' : ''}</div>
-            <label class="small">Correct item received<input type="number" min="0" max="${l.issued}" step="any" class="mrQty" value="${l.received || ''}" placeholder="0" oninput="mrQtyChanged(this)"></label>
-            <div class="mr-cond" role="radiogroup">
-              ${[['ok', 'OK'], ['short', 'Short'], ['wrong_item', 'Wrong item']].map(([v, t]) => `<button type="button" class="mr-cond-btn ${cond === v ? 'on ' + v : ''}" data-v="${v}" onclick="mrSetCond(this,'${v}')">${t}</button>`).join('')}
-            </div>
-            <input type="text" class="mrNote" placeholder="Note — what is short, damaged, or what arrived instead" value="${escapeHtml(l.note || '')}">
-            <div class="mrPhotoWrap" style="${['damaged', 'wrong_item'].includes(cond) ? '' : 'display:none;'}">
-              <label class="small">Photo (required for damaged or wrong item)<input type="file" accept="image/*" capture="environment" class="mrPhoto"></label>
-              ${l.photo ? `<button class="btn outline sm" onclick="viewReceiptPhoto('${encodeURIComponent(l.photo)}')">View saved photo</button>` : ''}
-            </div>
-          </div>` : '<div class="small" style="margin-top:6px;">Nothing processed on this line yet.</div>'}
+        return `<div class="mr-line" data-mr="${m.id}" data-line="${l.id}" data-issued="${l.issued}" data-expected="${l.issued}" ${cond ? 'data-cond="' + cond + '"' : ''}>
+          ${can ? mrLineRow(itemCell(l), l.issued, l.qty, l.unit, l.received, cond, l.note, l.photo) : `<div class="mr-item">${itemCell(l)}</div><div class="small" style="margin-top:6px;">Nothing processed on this line yet.</div>`}
         </div>`;
       }).join('')}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+      <div class="mr-foot">
         <button class="btn outline sm" onclick="mrAllArrived('${m.id}')">Everything processed arrived OK</button>
         <input type="text" id="mrNote_${m.id}" placeholder="Overall note (optional)" style="flex:1;min-width:160px;">
         <button class="btn primary sm" onclick="submitMRReceive('${m.id}')">Confirm received</button></div>
     </div>`; }).join('');
 }
-function mrSetCond(btn, v) {
-  const row = btn.closest('.mr-line');
-  row.querySelectorAll('.mr-cond-btn').forEach((b) => { b.className = 'mr-cond-btn' + (b.dataset.v === v ? ' on ' + v : ''); });
-  row.dataset.cond = v;
-  row.querySelector('.mrPhotoWrap').style.display = (v === 'damaged' || v === 'wrong_item') ? '' : 'none';
+// One compact receiving row (MRF and client lines): item · Expected · Received · status · Wrong item · note.
+// Rommel 2026-12-03: the quantity decides OK / Short by itself; only "Wrong item" is ticked by hand.
+function mrLineRow(itemHtml, expected, ordered, unit, received, cond, note, photo) {
+  const hasExp = expected !== null && expected !== undefined && expected !== '';
+  return `<div class="mr-row">
+    <div class="mr-item">${itemHtml}</div>
+    <div class="mr-expect" title="What should have arrived">Expected <b>${hasExp ? expected : '—'}</b> ${escapeHtml(unit || '')}${hasExp && ordered !== undefined && ordered !== null && Number(ordered) !== Number(expected) ? '<span class="mr-expect-s">of ' + ordered + ' ordered</span>' : ''}</div>
+    <label class="mr-recv">Received <input type="number" min="0" ${hasExp ? 'max="' + expected + '"' : ''} step="any" class="mrQty" value="${cond ? (received ?? '') : ''}" placeholder="0" oninput="mrQtyChanged(this)"></label>
+    <span class="mr-status">${mrStatusPill(cond, expected, received)}</span>
+    <label class="mr-wrong"><input type="checkbox" class="mrWrong" ${cond === 'wrong_item' ? 'checked' : ''} onchange="mrQtyChanged(this)"> Wrong item</label>
+  </div>
+  <div class="mr-row2" style="${cond && cond !== 'ok' || note ? '' : 'display:none;'}">
+    <input type="text" class="mrNote" placeholder="Note — what is missing, or what arrived instead (optional when short)" value="${escapeHtml(note || '')}">
+    <div class="mrPhotoWrap" style="${['damaged', 'wrong_item'].includes(cond) ? '' : 'display:none;'}">
+      <label class="small">Photo (required for wrong item)<input type="file" accept="image/*" capture="environment" class="mrPhoto"></label>
+      ${photo ? `<button class="btn outline sm" onclick="viewReceiptPhoto('${encodeURIComponent(photo)}')">View saved photo</button>` : ''}
+    </div>
+  </div>`;
 }
-function mrQtyChanged(inp) {
-  const row = inp.closest('.mr-line'), iss = Number(row.dataset.issued), v = inp.value === '' ? null : Number(inp.value);
-  const cur = row.dataset.cond || (row.querySelector('.mr-cond-btn.on') || {}).dataset?.v;
-  if (v !== null && v < iss && (!cur || cur === 'ok')) mrSetCond(row.querySelector('.mr-cond-btn[data-v="short"]'), 'short');
-  else if (v !== null && v >= iss && !cur) mrSetCond(row.querySelector('.mr-cond-btn[data-v="ok"]'), 'ok');
+function mrStatusPill(cond, expected, received) {
+  if (!cond) return '';
+  if (cond === 'ok') return '<span class="badge green">OK</span>';
+  if (cond === 'short') { const miss = (Number(expected) || 0) - (Number(received) || 0); return '<span class="badge amber">Short' + (miss > 0 ? ' — missing ' + miss : '') + '</span>'; }
+  if (cond === 'wrong_item') return '<span class="badge red">Wrong item</span>';
+  if (cond === 'damaged') return '<span class="badge red">Damaged</span>';
+  return '<span class="badge gray">' + escapeHtml(cond) + '</span>';
+}
+// Work out the condition from the quantity (and the Wrong item tick) and show it.
+function mrQtyChanged(el) {
+  const row = el.closest('.mr-line'); if (!row) return;
+  const q = row.querySelector('.mrQty'), wrong = row.querySelector('.mrWrong');
+  const exp = row.dataset.expected === '' || row.dataset.expected === undefined ? null : Number(row.dataset.expected);
+  const v = q.value === '' ? null : Number(q.value);
+  let cond = '';
+  if (wrong && wrong.checked) cond = 'wrong_item';
+  else if (v !== null) cond = (exp === null || v >= exp) ? 'ok' : 'short';
+  if (cond) row.dataset.cond = cond; else delete row.dataset.cond;
+  row.querySelector('.mr-status').innerHTML = mrStatusPill(cond, exp, v);
+  row.querySelector('.mrPhotoWrap').style.display = cond === 'wrong_item' ? '' : 'none';
+  const n = row.querySelector('.mrNote');
+  row.querySelector('.mr-row2').style.display = (cond && cond !== 'ok') || (n && n.value.trim()) ? '' : 'none';
 }
 function mrAllArrived(mrId) {
   document.querySelectorAll('.mr-line[data-mr="' + mrId + '"]').forEach((row) => {
     const q = row.querySelector('.mrQty'); if (!q) return;
-    q.value = row.dataset.issued; mrSetCond(row.querySelector('.mr-cond-btn[data-v="ok"]'), 'ok');
+    q.value = row.dataset.issued; const w = row.querySelector('.mrWrong'); if (w) w.checked = false; mrQtyChanged(q);
   });
 }
 async function submitMRReceive(mrId) {
@@ -543,11 +561,12 @@ async function submitMRReceive(mrId) {
   const lines = [];
   for (const row of rows) {
     const qEl = row.querySelector('.mrQty'), qty = qEl.value === '' ? 0 : Number(qEl.value);
-    const cond = row.dataset.cond || ((row.querySelector('.mr-cond-btn.on') || {}).dataset || {}).v || '';
+    const cond = row.dataset.cond || '';
     const item = row.querySelector('strong').textContent;
     if (!(qty >= 0)) return toast('Enter how many arrived for ' + item + '.', 'error');
-    if (!cond) return toast('Mark ' + item + ' as OK, Short, Damaged or Wrong item.', 'error');
-    const note = row.querySelector('.mrNote').value.trim();
+    if (!cond) return toast('Enter how many arrived for ' + item + '.', 'error');
+    let note = row.querySelector('.mrNote').value.trim();
+    if (cond === 'short' && !note) note = 'Short — ' + qty + ' of ' + row.dataset.expected + ' arrived';   // the number says it; no typing needed
     if ((cond === 'short' || cond === 'damaged' || cond === 'wrong_item') && !note) return toast('Add a note for ' + item + ' — ' + (cond === 'wrong_item' ? 'what arrived instead' : 'what is ' + cond) + '.', 'error');
     const line = { id: row.dataset.line, qty, condition: cond, note: note || null };
     if (cond === 'damaged' || cond === 'wrong_item') {
