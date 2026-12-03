@@ -1,0 +1,4 @@
+-- Applied 2026-12-03 as migration pmes_test_as_for_test_accounts (see Supabase migrations for the exact text).
+-- pmes_viewing_as(): non-GET requests honoured only when the target is a test account (…@pmes-test.local).
+-- app_sees_test(): while viewing as a test account, test / demo jobs (QT-X…) are visible.
+-- pmes_demo_receiving_reset(): admin-only; recreates DEMO-RCV-01 / DEMO-RCV-02 (migration pmes_demo_receiving_reset).

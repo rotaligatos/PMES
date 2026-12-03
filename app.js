@@ -876,7 +876,7 @@ function pmesEnterAsCurrent() {
 State.viewAs = null;
 const _pmesFetch = window.fetch.bind(window);
 window.fetch = function (input, init) {
-  if (State.viewAs) {
+  if (State.viewAs && !State.viewAs.test) {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
     if (url.indexOf(PMES_CONFIG.supabaseUrl) === 0 && !/\/auth\/v1\//.test(url) && method !== 'GET' && method !== 'HEAD') {
@@ -892,6 +892,8 @@ const _pmesRpc = sb.rpc.bind(sb);
 const PMES_WRITE_RPCS = new Set(['pmes_attach_job_order', 'pmes_board_request_approve', 'pmes_board_request_create', 'pmes_board_request_escalate', 'pmes_board_save', 'pmes_calendar_reset_week', 'pmes_calendar_save', 'pmes_capacity_mirror_modcraft', 'pmes_capacity_set', 'pmes_client_mat_add', 'pmes_client_mat_receive', 'pmes_cmr_assign', 'pmes_demo_receiving_reset', 'pmes_component_mark', 'pmes_component_mark_paper', 'pmes_component_reject', 'pmes_component_remake', 'pmes_concern_raise', 'pmes_concern_resolve', 'pmes_cut_plan_adopt', 'pmes_cut_plan_save', 'pmes_delegate_create', 'pmes_delegate_revoke', 'pmes_jo_approve', 'pmes_jo_check', 'pmes_jo_return', 'pmes_job_handoff', 'pmes_mr_receive', 'pmes_offday_cancel', 'pmes_offday_decide', 'pmes_offday_request', 'pmes_output_confirm', 'pmes_output_delete', 'pmes_output_enter', 'pmes_pjo_handout', 'pmes_process_jos_create', 'pmes_qa_inspect', 'pmes_reject_link_plan', 'pmes_reject_verify', 'pmes_schedule_approve', 'pmes_schedule_save', 'pmes_service_capacity_seed', 'pmes_service_capacity_set', 'pmes_view_as_log', 'pmes_flag_outliers', 'pmes_route_balance_metrics']);
 sb.rpc = function (fn, args, opts) {
   if (!State.viewAs) return _pmesRpc(fn, args, opts);
+  // Test accounts (…@pmes-test.local): the admin may act as them — writes go out normally.
+  if (State.viewAs.test && PMES_WRITE_RPCS.has(fn)) return _pmesRpc(fn, args, opts);
   if (PMES_WRITE_RPCS.has(fn)) return Promise.resolve({ data: null, error: { message: 'Preview only — you are viewing PMES as ' + State.viewAs.email + '. Stop the preview to make changes.', code: 'PREVIEW' } });
   const enc = {};
   Object.entries(args || {}).forEach(([k, v]) => {
@@ -917,18 +919,18 @@ async function pmesStartViewAs(email, quiet) {
   const { error: le } = await _pmesRpc('pmes_view_as_log', { p_email: email });   // audit first, as the admin
   if (le) { toast('Could not start the preview: ' + le.message, 'error'); return false; }
   if (!_pmesSetViewHeader(email)) { toast('This browser could not start the preview.', 'error'); return false; }
-  State.viewAs = { email };
+  State.viewAs = { email, test: /@pmes-test\.local$/.test(email) };
   const { data: me, error } = await sb.rpc('pmes_me');
   if (error || !me || me.email !== email || !me.viewing_as) {
     _pmesSetViewHeader(null); State.viewAs = null;
     toast('Could not preview ' + email + (error ? ': ' + error.message : ' — the database did not switch (is the access update installed?).'), 'error');
     return false;
   }
-  State.viewAs = { email, name: me.name || email };
+  State.viewAs = { email, name: me.name || email, test: /@pmes-test\.local$/.test(email) };
   State.me = me;
   pmesEnterAsCurrent();
   if (!quiet) render();
-  if (!quiet) toast('Viewing PMES as ' + (me.name || email) + '. Changes are off until you stop.', 'success');
+  if (!quiet) toast(State.viewAs.test ? 'Testing as ' + (me.name || email) + ' — you can act as this test account.' : 'Viewing PMES as ' + (me.name || email) + '. Changes are off until you stop.', 'success');
   return true;
 }
 function pmesStopViewAs() {
@@ -951,11 +953,13 @@ function pmesViewAsBanner() {
     top.parentNode.insertBefore(b, top.nextSibling);
   }
   const m = State.me || {}, acc = m.access || {};
-  b.innerHTML = '<span>👁 Viewing as <strong>' + escapeHtml(m.name || m.email) + '</strong> · ' + escapeHtml(pmesRoleLabel(m.role))
+  const tst = State.viewAs.test;
+  b.style.background = tst ? '#14532d' : '#7c2d12';
+  b.innerHTML = '<span>' + (tst ? '🧪 Testing as' : '👁 Viewing as') + ' <strong>' + escapeHtml(m.name || m.email) + '</strong> · ' + escapeHtml(pmesRoleLabel(m.role))
     + (m.company ? ' · ' + escapeHtml(m.company) : '') + (acc.custom ? ' · <em>custom access</em>' : '')
-    + ' — read-only preview, nothing can be changed.</span>'
+    + (tst ? ' — test account: you can act as this person (sees test and demo jobs). Records show your own name.</span>' : ' — read-only preview, nothing can be changed.</span>')
     + '<button class="btn sm" style="margin-left:auto;background:#fff;color:#7c2d12" onclick="pmesViewAsPicker()">Switch user</button>'
-    + '<button class="btn sm" style="background:#fff;color:#7c2d12" onclick="pmesStopViewAs()">Stop preview</button>';
+    + '<button class="btn sm" style="background:#fff;color:#7c2d12" onclick="pmesStopViewAs()">' + (tst ? 'Stop testing' : 'Stop preview') + '</button>';
 }
 // Picker (sheet) listing everyone the admin may preview.
 async function pmesViewAsPicker() {
@@ -963,8 +967,8 @@ async function pmesViewAsPicker() {
   if (error) return toast('Could not load users: ' + error.message, 'error');
   const rows = (data || []).map((u) => '<button class="btn outline block" style="text-align:left;margin-bottom:6px" onclick="closeSheet();pmesStartViewAs(\'' + escapeHtml(u.email) + '\')">'
     + '<strong>' + escapeHtml(u.name || u.email) + '</strong> <span class="small">· ' + escapeHtml(pmesRoleLabel(u.role)) + (u.company ? ' · ' + escapeHtml(u.company) : '')
-    + (u.custom ? ' · custom access' : '') + '</span></button>').join('');
-  openSheet('<h2>View PMES as…</h2><p class="small" style="margin-bottom:10px">See the app exactly as this person does — their tabs, My work and jobs. Read-only; nothing can be changed while previewing. Each preview is logged.</p>'
+    + (u.custom ? ' · custom access' : '') + (/@pmes-test\.local$/.test(u.email) ? ' · <strong>🧪 test account — you can act</strong>' : '') + '</span></button>').join('');
+  openSheet('<h2>View PMES as…</h2><p class="small" style="margin-bottom:10px">See the app exactly as this person does — their tabs, My work and jobs. Read-only for real people. TEST accounts (🧪) can be used to try each process yourself — you act with their access and see the demo jobs. Each preview is logged.</p>'
     + (rows || '<p class="small">No other active users.</p>'));
 }
 // The picker list is admin-only, so ask without the preview header even while previewing.
