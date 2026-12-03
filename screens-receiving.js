@@ -54,6 +54,12 @@ async function drawReceiving() {
   const { data, error } = await sb.rpc('pmes_materials_inbox', { p_company: co || null });
   if (error) { box.innerHTML = `<div class="callout blocked">Could not load: ${escapeHtml(error.message)}</div>`; return; }
   const jobs = (data || []).map((j) => Object.assign(j, { _r: _rcvJob(j) })).filter((j) => j._r.relevant);
+  // Details of one job (opened from the list)
+  if (State.rcvJobId) {
+    const j = jobs.find((x) => x.job_id === State.rcvJobId);
+    if (j) { box.innerHTML = rcvDetail(j); window.scrollTo(0, 0); return; }
+    State.rcvJobId = null;
+  }
   const sum = (k) => jobs.reduce((n, j) => n + j._r[k], 0);
   const tile = (n, lbl, sub, warn) => `<div class="stat-box"${warn && n ? ' style="border:2px solid var(--amber,#d97706);"' : ''}><div class="num">${n}</div><div class="lbl">${lbl}</div><div class="small">${sub}</div></div>`;
   const needs = (j) => j._r.openN > 0 || j._r.concerns > 0;
@@ -67,40 +73,60 @@ async function drawReceiving() {
       ${tile(sum('withQa'), 'With QA', 'Received by you, waiting for QA inspection', false)}
       ${tile(sum('concerns'), 'Open concerns', 'Short, damaged or wrong — being handled', true)}
     </div>
-    ${shown.length ? shown.map(rcvCard).join('') : `<div class="empty"><div class="ic">✅</div><p><strong>Nothing to receive right now.</strong></p><p class="small">Deliveries appear here when the warehouse issues an MRF or a job expects client materials.</p></div>`}`;
+    ${shown.length ? '<p class="small" style="margin:4px 0 8px;">Tap a job to check its deliveries.</p>' + shown.map(rcvRow).join('')
+      : `<div class="empty"><div class="ic">✅</div><p><strong>Nothing to receive right now.</strong></p><p class="small">Deliveries appear here when the warehouse issues an MRF or a job expects client materials.</p></div>`}`;
 }
 
-function rcvCard(j) {
-  const r = j._r, open = r.openN > 0 || r.concerns > 0;
-  const chips = [
-    r.openN ? `<span class="badge amber">${r.openN} to receive</span>` : '',
-    r.waitN ? `<span class="badge blue">${r.waitN} coming</span>` : '',
-    r.withQa ? `<span class="badge gray">${r.withQa} with QA</span>` : '',
-    r.concerns ? '<span class="badge red">⚠ Concern open</span>' : '',
-    !r.openN && !r.waitN && !r.concerns ? '<span class="badge green">✓ Nothing to receive</span>' : '',
-  ].join(' ');
-  const stream = (icon, title, sub, body) => `<div class="rcv-stream"><div class="rcv-stream-h"><strong>${icon} ${title}</strong> <span class="small">${sub}</span></div>${body}</div>`;
-  const mrSub = (o, w, list) => !list.length ? '' : [o ? o + ' to check' : '', w ? w + ' coming' : '', !o && !w ? 'done' : ''].filter(Boolean).join(' · ');
+function rcvOpen(id) { State.rcvJobId = id; drawReceiving(); }
+function rcvBack() { State.rcvJobId = null; drawReceiving(); }
+
+// One row per job in the list.
+function rcvRow(j) {
+  const r = j._r;
+  const chip = (icon, label, open, wait, done) => {
+    if (!done && !open && !wait) return '';
+    const t = open ? '<b>' + open + '</b> to check' : wait ? '<b>' + wait + '</b> coming' : '✓ done';
+    return `<span class="rcv-chip ${open ? 'todo' : ''}">${icon} ${label}: ${t}</span>`;
+  };
+  const streams = [
+    r.internal.length ? chip('🏭', 'Internal', r.intOpen, r.intWait, true) : '',
+    r.outsourced.length ? chip('🛒', 'Outsourced', r.outOpen, r.outWait, true) : '',
+    r.cm.length ? chip('👤', 'Client', r.clientOpen, 0, true) : '',
+  ].join('');
+  const flags = [r.missing ? `<span class="badge amber">${r.missing} missing details</span>` : '', r.concerns ? '<span class="badge red">⚠ Concern open</span>' : '',
+    r.withQa ? `<span class="badge gray">${r.withQa} with QA</span>` : ''].filter(Boolean).join(' ');
+  return `<div class="rcv-row" onclick="rcvOpen('${j.job_id}')">
+    <div><strong class="mono">${escapeHtml(j.job_code)}</strong> ${testTag(j)} <span class="badge gray">${escapeHtml(j.company || '')}</span>
+      <div class="small">${escapeHtml(j.client || '—')}${j.project ? ' — ' + escapeHtml(j.project) : ''}</div></div>
+    <div><div class="rcv-streams">${streams}</div>${flags ? '<div style="margin-top:6px;">' + flags + '</div>' : ''}</div>
+    <div style="font-size:22px;color:#64748b;">›</div>
+  </div>`;
+}
+
+// The details of one job: its three streams with the receive forms.
+function rcvDetail(j) {
+  const r = j._r;
+  const stream = (icon, title, sub, body) => `<div class="rcv-stream"><div class="rcv-stream-h"><strong style="font-size:16px;">${icon} ${title}</strong> <span class="small">${sub}</span></div>${body}</div>`;
+  const mrSub = (o, w) => [o ? o + ' to check' : '', w ? w + ' coming' : '', !o && !w ? 'done' : ''].filter(Boolean).join(' · ');
   const parts = [];
-  if (r.internal.length) parts.push(stream('🏭', 'Internal — WCLI / warehouse', mrSub(r.intOpen, r.intWait, r.internal), renderMRBlocks(r.internal)));
-  if (r.outsourced.length) parts.push(stream('🛒', 'Outsourced — purchased', mrSub(r.outOpen, r.outWait, r.outsourced), renderMRBlocks(r.outsourced)));
+  if (r.internal.length) parts.push(stream('🏭', 'Internal — WCLI / warehouse', mrSub(r.intOpen, r.intWait), renderMRBlocks(r.internal)));
+  if (r.outsourced.length) parts.push(stream('🛒', 'Outsourced — purchased', mrSub(r.outOpen, r.outWait), renderMRBlocks(r.outsourced)));
   if (r.cm.length) parts.push(stream('👤', 'Client-supplied', (j.cmr_no ? escapeHtml(j.cmr_no) + ' · ' : '') + (r.clientOpen ? r.clientOpen + ' to check' : 'done')
       + (r.missing ? ' · <span class="badge amber">' + r.missing + ' missing details</span>' : ''),
     `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button class="btn outline sm" onclick="printCMRSlip('${j.job_id}')">🖨 Client Material Receiving Slip</button></div>`
       + renderClientMatBlock(j.job_id, r.cm)));
-  return `<details class="card rcv-card" ${open ? 'open' : ''}>
-    <summary class="flex-between" style="gap:8px;flex-wrap:wrap;cursor:pointer;list-style:none;">
-      <div><strong class="mono">${escapeHtml(j.job_code)}</strong> ${testTag(j)} <span class="badge gray">${escapeHtml(j.company || '')}</span>
+  return `<button class="btn outline sm" onclick="rcvBack()" style="margin-bottom:10px;">← All deliveries</button>
+  <div class="card">
+    <div class="flex-between" style="gap:8px;flex-wrap:wrap;">
+      <div><strong class="mono" style="font-size:18px;">${escapeHtml(j.job_code)}</strong> ${testTag(j)} <span class="badge gray">${escapeHtml(j.company || '')}</span>
         <div class="small">${escapeHtml(j.client || '—')}${j.project ? ' — ' + escapeHtml(j.project) : ''}${j.serial ? ' · ' + escapeHtml(j.serial) : ''}</div></div>
-      <div>${chips}</div>
-    </summary>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn outline sm" onclick="concernRaise('${j.job_id}')">Report a problem…</button>
+        <button class="btn outline sm" onclick="printInboundForm('${j.job_id}')">🖨 Receiving form</button></div>
+    </div>
     ${r.concerns ? '<div class="callout blocked" style="margin-top:8px;"><strong>Open concern:</strong> ' + (j.concerns || []).map((c) => escapeHtml(c.finding)).join('; ') + '</div>' : ''}
     ${parts.join('')}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-      <button class="btn outline sm" onclick="concernRaise('${j.job_id}')">Report a problem (short, damaged, wrong)…</button>
-      <button class="btn outline sm" onclick="printInboundForm('${j.job_id}')">🖨 Receiving form</button>
-    </div>
-  </details>`;
+  </div>`;
 }
 
 // Admins: recreate the demo jobs (test quotations QT-XDEMO-…, hidden from non-admins).

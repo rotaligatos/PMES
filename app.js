@@ -468,6 +468,7 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.classList.add('active');
     State.screen = btn.dataset.screen;
     State.currentJobId = null;
+    State.rcvJobId = null;
     render();
   });
 });
@@ -489,6 +490,7 @@ function goToScreen(name) { if (typeof stopCameraScan === 'function' && name !==
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.screen === tab));
   State.screen = name;
   State.currentJobId = null;
+  State.rcvJobId = null;
   render();
 }
 // What the More menu offers this person (Rommel 2026-09-27: IE and Setup are for managers).

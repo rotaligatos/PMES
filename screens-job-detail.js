@@ -477,7 +477,8 @@ function renderMRBlocks(mrs) {
     const lines = m.lines || [];
     const head = `<div class="flex-between" style="gap:8px;flex-wrap:wrap;"><strong class="mono">${escapeHtml(m.mr_no || '')}</strong> <span class="small">${m.stream === 'purchase' ? 'purchase (outsource / made-to-order)' : 'warehouse'}</span> ${pill(m.status)}</div>
       <div class="small" style="margin-top:4px;">${m.processed_by ? 'Processed by ' + escapeHtml(m.processed_by) + ', ' + fmtDate(m.processed_at) : 'Not yet processed by the warehouse'}${m.received_by ? ' · Received by ' + escapeHtml(m.received_by) + ', ' + fmtDate(m.received_at) : ''}</div>`;
-    const itemCell = (l) => `<strong>${escapeHtml(l.item)}</strong>${l.area ? '<br><span class="small">' + escapeHtml(l.area) + '</span>' : ''}`;
+    const spec = (l) => [l.color, l.thickness_mm ? l.thickness_mm + ' mm' : ''].filter(Boolean).map(escapeHtml).join(' · ');
+    const itemCell = (l) => `<strong>${escapeHtml(l.item)}</strong>${spec(l) ? ' <span class="mr-spec">' + spec(l) + '</span>' : ''}${l.area ? '<br><span class="small">' + escapeHtml(l.area) + '</span>' : ''}`;
     if (waiting) {
       return `<div class="mr-block">${head}
         <div class="callout info" style="margin-top:8px;">KEYSTONE has not processed this yet — the warehouse must press <strong>Confirm processed</strong> (KEYSTONE → Warehouse → Material requests). Then each item below can be checked here one by one.</div>
@@ -498,9 +499,9 @@ function renderMRBlocks(mrs) {
         const can = l.issued > 0;
         const cond = l.condition || '';
         return `<div class="mr-line" data-mr="${m.id}" data-line="${l.id}" data-issued="${l.issued}">
-          <div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div>${itemCell(l)}</div>
-            <div class="small">Requested ${l.qty} · Processed ${l.issued} ${escapeHtml(l.unit || '')} ${condPill(l)}</div></div>
+          <div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div class="mr-item">${itemCell(l)}</div><div>${condPill(l)}</div></div>
           ${can ? `<div class="mr-line-inputs">
+            <div class="mr-expect"><span class="mr-expect-l">Expected</span><span class="mr-expect-n">${l.issued} <small>${escapeHtml(l.unit || '')}</small></span>${Number(l.qty) !== Number(l.issued) ? '<span class="mr-expect-s">of ' + l.qty + ' ordered</span>' : ''}</div>
             <label class="small">Correct item received<input type="number" min="0" max="${l.issued}" step="any" class="mrQty" value="${l.received || ''}" placeholder="0" oninput="mrQtyChanged(this)"></label>
             <div class="mr-cond" role="radiogroup">
               ${[['ok', 'OK'], ['short', 'Short'], ['wrong_item', 'Wrong item']].map(([v, t]) => `<button type="button" class="mr-cond-btn ${cond === v ? 'on ' + v : ''}" data-v="${v}" onclick="mrSetCond(this,'${v}')">${t}</button>`).join('')}

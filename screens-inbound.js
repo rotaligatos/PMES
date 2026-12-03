@@ -31,9 +31,10 @@ function renderClientMatBlock(jobId, lines) {
       <td>${inCondPill(l.condition)}${l.note ? '<div class="small">' + escapeHtml(l.note) + '</div>' : ''}${l.photo ? `<button class="btn outline sm" onclick="viewReceiptPhoto('${encodeURIComponent(l.photo)}')">View photo</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   return `<div class="mr-block">${head}
     ${lines.map((l) => `<div class="mr-line cm-line" data-job="${jobId}" data-line="${l.id}" data-expected="${l.qty_expected ?? ''}" ${l.condition ? 'data-cond="' + l.condition + '"' : ''}>
-      <div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div><strong>${escapeHtml(l.item)}</strong>${l.source === 'added' ? ' <span class="small">(added on arrival)</span>' : ''}</div>
-        <div class="small">Expected ${l.qty_expected ?? '—'} ${escapeHtml(l.unit || '')} ${inCondPill(l.condition)}${l.checked_by ? ' · ' + escapeHtml(l.checked_by) : ''}</div></div>
+      <div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div class="mr-item"><strong>${escapeHtml(l.item)}</strong>${l.source === 'added' ? ' <span class="small">(added on arrival)</span>' : ''}${l.details_missing ? ' <span class="badge amber">Details missing — write what arrived in the note</span>' : ''}</div>
+        <div class="small">${inCondPill(l.condition)}${l.checked_by ? ' · ' + escapeHtml(l.checked_by) : ''}</div></div>
       <div class="mr-line-inputs">
+        <div class="mr-expect"><span class="mr-expect-l">Expected</span><span class="mr-expect-n">${l.qty_expected ?? '—'} <small>${escapeHtml(l.unit || '')}</small></span></div>
         <label class="small">Correct item received<input type="number" min="0" step="any" class="mrQty" value="${l.condition ? l.qty_received : ''}" placeholder="0"></label>
         <div class="mr-cond">${[['ok', 'OK'], ['short', 'Short'], ['wrong_item', 'Wrong item']].map(([v, t]) => `<button type="button" class="mr-cond-btn ${l.condition === v ? 'on ' + v : ''}" data-v="${v}" onclick="mrSetCond(this,'${v}')">${t}</button>`).join('')}</div>
         <input type="text" class="mrNote" placeholder="Note — what is short, damaged or wrong" value="${escapeHtml(l.note || '')}">
