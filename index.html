@@ -591,6 +591,9 @@ tr.now td{background:#fff8e6;}
 .job-flow .mw-strip{margin:0 0 2px;}
 .subtabs button.ro{color:#8a97a6;}
 .ro-tag{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;border:1px solid #cbd5e1;border-radius:6px;padding:0 4px;margin-left:2px;}
+.rcv-stream{border-top:1px solid var(--border);margin-top:10px;padding-top:8px;}
+.rcv-stream-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;}
+.rcv-card>summary::-webkit-details-marker{display:none;}
 .mat-lanes{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;}
 .mat-lane{border:1px solid var(--border);border-radius:10px;padding:6px 8px;min-width:150px;}
 .mat-lane-t{font-size:11px;font-weight:700;color:#5b6b7b;text-transform:uppercase;letter-spacing:.03em;margin-bottom:4px;}
@@ -660,6 +663,7 @@ tr.now td{background:#fff8e6;}
   </main>
 
   <nav class="tabbar">
+    <button class="tab-btn" data-screen="receiving"><span class="ic">📥</span><span>Receiving</span></button>
     <button class="tab-btn active" data-screen="mywork"><span class="ic">✅</span><span>My work</span></button>
     <button class="tab-btn" data-screen="jobs"><span class="ic">📋</span><span>Jobs</span></button>
     <button class="tab-btn" data-screen="scan"><span class="ic">📷</span><span>Scan</span></button>
@@ -682,6 +686,7 @@ tr.now td{background:#fff8e6;}
 <script src="screens-dashboard.js"></script>
 <script src="screens-mywork.js"></script>
 <script src="screens-materials.js"></script>
+<script src="screens-receiving.js"></script>
 <script src="screens-jobs.js"></script>
 <script src="screens-job-detail.js"></script>
 <script src="screens-pieces.js"></script>

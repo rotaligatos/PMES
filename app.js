@@ -473,7 +473,7 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 });
 
 // Phase 4 (2026-10-29): opening a job keeps the tab you were on, and Back returns there.
-const SCREEN_LABEL = { mywork: 'My work', jobs: 'Jobs', schedule: 'Schedule', scan: 'Scan', dashboard: 'Overview', materials: 'Materials overview' };
+const SCREEN_LABEL = { receiving: 'Receiving', mywork: 'My work', jobs: 'Jobs', schedule: 'Schedule', scan: 'Scan', dashboard: 'Overview', materials: 'Materials overview' };
 function goToJob(id, tab) {
   if (State.screen !== 'jobDetail') State.backTo = SCREEN_LABEL[State.screen] ? State.screen : 'jobs';
   State.screen = 'jobDetail';
@@ -483,9 +483,9 @@ function goToJob(id, tab) {
 }
 
 // Screens reached from the More menu light up the More tab.
-const MORE_SCREENS = ['intake', 'excess', 'ie', 'settings', 'dashboard', 'materials'];
+const MORE_SCREENS = ['intake', 'excess', 'ie', 'settings', 'dashboard', 'materials', 'receiving'];
 function goToScreen(name) { if (typeof stopCameraScan === 'function' && name !== 'scan') stopCameraScan();
-  const tab = MORE_SCREENS.includes(name) ? 'more' : name;
+  const tab = MORE_SCREENS.includes(name) && !pmesTabs().includes(name) ? 'more' : name;
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.screen === tab));
   State.screen = name;
   State.currentJobId = null;
@@ -497,7 +497,8 @@ function moreItems() {
   const notOp = (State.me && State.me.role) !== 'operator';
   return [
     ['dashboard', '📊', 'Overview', 'Every open job and the counts behind each step', pmesCan('supervisor') || pmesIsQa('supervisor')],
-    ['materials', '📦', 'Materials overview', 'Receiving, QA and office lanes across all jobs', notOp],
+    ['receiving', '📥', 'Receiving', 'The receiving workspace — deliveries by job and stream', pmesCan('supervisor')],
+    ['materials', '📦', 'Materials overview', 'Receiving, QA and office lanes across all jobs', notOp && (State.me && State.me.role) !== 'materials'],
     ['intake', '➕', 'New Job', 'Make a job by hand (jobs normally come from KEYSTONE)', pmesCan('supervisor')],
     ['excess', '🪵', 'Excess material', 'Offcuts and leftover stock', pmesCan('supervisor')],
     ['ie', '📐', 'Industrial Engineering', 'Capacity, standards, line balance', pmesCan('manager')],
@@ -527,6 +528,10 @@ async function render() {
   main.classList.remove('no-pad');
 
   switch (State.screen) {
+    case 'receiving':
+      title.textContent = 'Receiving';
+      await renderReceiving(main);
+      break;
     case 'mywork':
       title.textContent = 'My work';
       await renderMyWork(main);
@@ -760,7 +765,7 @@ function pmesStageAllowed(code) {
 // Phase 3 (2026-10-29): each role sees only the tabs for its own work (plan: "What each person sees").
 const PMES_TABS = {
   operator: ['scan', 'mywork'],
-  materials: ['mywork', 'jobs', 'more'],
+  materials: ['receiving'],
   staff: ['mywork', 'jobs', 'more'],
   shift_head: ['mywork', 'jobs', 'schedule', 'more'],
   production_engineer: ['mywork', 'jobs', 'schedule', 'more'],
@@ -775,7 +780,7 @@ function pmesTabs() {
 function pmesHome() {
   const acc = State.me && State.me.access, me = State.me || {};
   if (acc && acc.home) return acc.home;
-  return me.role === 'operator' ? 'scan' : ['shift_head', 'production_engineer'].includes(me.role) ? 'schedule' : 'mywork';
+  return me.role === 'operator' ? 'scan' : me.role === 'materials' ? 'receiving' : ['shift_head', 'production_engineer'].includes(me.role) ? 'schedule' : 'mywork';
 }
 function applyRoleToNav() {
   const tabs = pmesTabs();
@@ -884,7 +889,7 @@ window.fetch = function (input, init) {
 // Reads through rpc() must be GET while previewing (arrays and objects encoded for the URL).
 const _pmesRpc = sb.rpc.bind(sb);
 // Database functions that change data — refused while previewing (the database would refuse too).
-const PMES_WRITE_RPCS = new Set(['pmes_attach_job_order', 'pmes_board_request_approve', 'pmes_board_request_create', 'pmes_board_request_escalate', 'pmes_board_save', 'pmes_calendar_reset_week', 'pmes_calendar_save', 'pmes_capacity_mirror_modcraft', 'pmes_capacity_set', 'pmes_client_mat_add', 'pmes_client_mat_receive', 'pmes_component_mark', 'pmes_component_mark_paper', 'pmes_component_reject', 'pmes_component_remake', 'pmes_concern_raise', 'pmes_concern_resolve', 'pmes_cut_plan_adopt', 'pmes_cut_plan_save', 'pmes_delegate_create', 'pmes_delegate_revoke', 'pmes_jo_approve', 'pmes_jo_check', 'pmes_jo_return', 'pmes_job_handoff', 'pmes_mr_receive', 'pmes_offday_cancel', 'pmes_offday_decide', 'pmes_offday_request', 'pmes_output_confirm', 'pmes_output_delete', 'pmes_output_enter', 'pmes_pjo_handout', 'pmes_process_jos_create', 'pmes_qa_inspect', 'pmes_reject_link_plan', 'pmes_reject_verify', 'pmes_schedule_approve', 'pmes_schedule_save', 'pmes_service_capacity_seed', 'pmes_service_capacity_set', 'pmes_view_as_log', 'pmes_flag_outliers', 'pmes_route_balance_metrics']);
+const PMES_WRITE_RPCS = new Set(['pmes_attach_job_order', 'pmes_board_request_approve', 'pmes_board_request_create', 'pmes_board_request_escalate', 'pmes_board_save', 'pmes_calendar_reset_week', 'pmes_calendar_save', 'pmes_capacity_mirror_modcraft', 'pmes_capacity_set', 'pmes_client_mat_add', 'pmes_client_mat_receive', 'pmes_cmr_assign', 'pmes_component_mark', 'pmes_component_mark_paper', 'pmes_component_reject', 'pmes_component_remake', 'pmes_concern_raise', 'pmes_concern_resolve', 'pmes_cut_plan_adopt', 'pmes_cut_plan_save', 'pmes_delegate_create', 'pmes_delegate_revoke', 'pmes_jo_approve', 'pmes_jo_check', 'pmes_jo_return', 'pmes_job_handoff', 'pmes_mr_receive', 'pmes_offday_cancel', 'pmes_offday_decide', 'pmes_offday_request', 'pmes_output_confirm', 'pmes_output_delete', 'pmes_output_enter', 'pmes_pjo_handout', 'pmes_process_jos_create', 'pmes_qa_inspect', 'pmes_reject_link_plan', 'pmes_reject_verify', 'pmes_schedule_approve', 'pmes_schedule_save', 'pmes_service_capacity_seed', 'pmes_service_capacity_set', 'pmes_view_as_log', 'pmes_flag_outliers', 'pmes_route_balance_metrics']);
 sb.rpc = function (fn, args, opts) {
   if (!State.viewAs) return _pmesRpc(fn, args, opts);
   if (PMES_WRITE_RPCS.has(fn)) return Promise.resolve({ data: null, error: { message: 'Preview only — you are viewing PMES as ' + State.viewAs.email + '. Stop the preview to make changes.', code: 'PREVIEW' } });
