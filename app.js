@@ -897,7 +897,8 @@ sb.rpc = function (fn, args, opts) {
   if (PMES_WRITE_RPCS.has(fn)) return Promise.resolve({ data: null, error: { message: 'Preview only — you are viewing PMES as ' + State.viewAs.email + '. Stop the preview to make changes.', code: 'PREVIEW' } });
   const enc = {};
   Object.entries(args || {}).forEach(([k, v]) => {
-    if (v === undefined) return;
+    // null must be left out (the function's default applies) — in a URL it would arrive as the text 'null'.
+    if (v === undefined || v === null) return;
     enc[k] = Array.isArray(v) ? '{' + v.map((x) => (x === null ? 'NULL' : '"' + String(x).replace(/(["\\])/g, '\\$1') + '"')).join(',') + '}'
       : (v !== null && typeof v === 'object') ? JSON.stringify(v) : v;
   });
