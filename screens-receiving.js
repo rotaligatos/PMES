@@ -97,7 +97,7 @@ function rcvRow(j) {
     r.withQa ? `<span class="badge gray">${r.withQa} with QA</span>` : ''].filter(Boolean).join(' ');
   return `<div class="rcv-row" onclick="rcvOpen('${j.job_id}')">
     <div><strong class="mono">${escapeHtml(j.job_code)}</strong> ${testTag(j)} <span class="badge gray">${escapeHtml(j.company || '')}</span>
-      <div class="small">${escapeHtml(j.client || '—')}${j.project ? ' — ' + escapeHtml(j.project) : ''}</div></div>
+      <div class="small">${j.serial ? '<span class="mono">' + escapeHtml(j.serial) + '</span> · ' : ''}${escapeHtml(j.client || '—')}${j.project ? ' — ' + escapeHtml(j.project) : ''}</div></div>
     <div><div class="rcv-streams">${streams}</div>${flags ? '<div style="margin-top:6px;">' + flags + '</div>' : ''}</div>
     <div style="font-size:22px;color:#64748b;">›</div>
   </div>`;
