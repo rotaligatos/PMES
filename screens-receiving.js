@@ -18,6 +18,7 @@ async function renderReceiving(main) {
     <div class="flex-between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
       <p class="page-sub" style="margin:0;">Check every delivery against the MRF or the client list — right item, right quantity, good condition. QA inspects quality after you.</p>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="search" id="rcvQ" placeholder="🔍 Search JO, QT, client, project, MRF…" value="${escapeHtml(State.rcvQ || '')}" style="width:280px;max-width:100%;height:38px;min-height:38px;">
         <label class="small" style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="rcvAll" ${showAll ? 'checked' : ''}> Show finished jobs too</label>
         ${State.realMe && State.realMe.role === 'admin' ? '<button class="btn outline sm" onclick="rcvDemoReset()" title="Recreate the two demo jobs (DEMO-RCV-01, DEMO-RCV-02) to try Receiving again">↺ Reset demo jobs</button>' : ''}
         <select id="rcvCo" style="width:auto;min-width:140px;"><option value="">All companies</option><option value="MSSI">MSSI</option><option value="WCLI">WCLI</option><option value="CWLI">CWLI</option></select>
@@ -29,6 +30,8 @@ async function renderReceiving(main) {
   sel.value = co || '';
   sel.onchange = () => { try { localStorage.setItem('pmes_dash_co', sel.value); } catch (e) {} drawReceiving(); };
   chk.onchange = () => { try { localStorage.setItem('pmes_rcv_all', chk.checked ? '1' : '0'); } catch (e) {} drawReceiving(); };
+  const qEl = document.getElementById('rcvQ');
+  qEl.oninput = () => { State.rcvQ = qEl.value; if (!State.rcvJobId) rcvRenderList(); };
   drawReceivingGranted();
   await drawReceiving();
 }
@@ -60,10 +63,26 @@ async function drawReceiving() {
     if (j) { box.innerHTML = rcvDetail(j); window.scrollTo(0, 0); return; }
     State.rcvJobId = null;
   }
+  State._rcvJobs = jobs;
+  rcvRenderList();
+}
+
+// Words typed in the search box must all appear in the job's JO, QT, client, project, company, MRF / CMR numbers or items.
+function _rcvMatch(j, q) {
+  const hay = [j.job_code, j.serial, j.client, j.project, j.company, j.cmr_no,
+    ...(j.mrs || []).flatMap((m) => [m.mr_no, ...(m.lines || []).map((l) => [l.item, l.color].join(' '))]),
+    ...(j.client_materials || []).map((l) => l.item)].filter(Boolean).join(' ').toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+
+function rcvRenderList() {
+  const box = document.getElementById('rcvBody'); if (!box || !State._rcvJobs) return;
+  const jobs = State._rcvJobs, showAll = document.getElementById('rcvAll').checked, q = (State.rcvQ || '').trim();
   const sum = (k) => jobs.reduce((n, j) => n + j._r[k], 0);
   const tile = (n, lbl, sub, warn) => `<div class="stat-box"${warn && n ? ' style="border:2px solid var(--amber,#d97706);"' : ''}><div class="num">${n}</div><div class="lbl">${lbl}</div><div class="small">${sub}</div></div>`;
   const needs = (j) => j._r.openN > 0 || j._r.concerns > 0;
-  const shown = jobs.filter((j) => showAll || needs(j) || j._r.waitN > 0);
+  // While searching, finished jobs are included too.
+  const shown = jobs.filter((j) => q ? _rcvMatch(j, q) : (showAll || needs(j) || j._r.waitN > 0));
   shown.sort((a, b) => (needs(b) - needs(a)));
   box.innerHTML = `
     <div class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
@@ -74,6 +93,7 @@ async function drawReceiving() {
       ${tile(sum('concerns'), 'Open concerns', 'Short, damaged or wrong — being handled', true)}
     </div>
     ${shown.length ? '<p class="small" style="margin:4px 0 8px;">Tap a job to check its deliveries.</p>' + shown.map(rcvRow).join('')
+      : q ? `<div class="empty"><p><strong>No job matches “${escapeHtml(q)}”.</strong></p><p class="small">Search looks in JO, QT, client, project, company, MRF and CMR numbers and item names.</p></div>`
       : `<div class="empty"><div class="ic">✅</div><p><strong>Nothing to receive right now.</strong></p><p class="small">Deliveries appear here when the warehouse issues an MRF or a job expects client materials.</p></div>`}`;
 }
 
