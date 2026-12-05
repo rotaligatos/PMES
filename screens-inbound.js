@@ -172,8 +172,8 @@ function renderAckBlock(jobId, cm, acks) {
   const btn = _ackCanSign() && checked
     ? `<button class="btn primary sm" onclick="ackSignOpen('${jobId}')">✍ Client signs on screen</button> <button class="btn outline sm" onclick="ackPaper('${jobId}')">🖨 Print for paper signature</button>`
     : (!checked && (cm || []).length ? '<span class="small">Check the client materials above first.</span>' : '');
-  return `<div class="mr-block" style="margin-top:12px;"><div class="flex-between" style="gap:8px;flex-wrap:wrap;"><strong>Acknowledgement Receipt</strong><span>${btn}</span></div>
-    <p class="small" style="margin-top:4px;">The client signs for the materials they brought, as checked above. One receipt per delivery.</p>
+  return `<div class="mr-block" style="margin-top:12px;"><div class="flex-between" style="gap:8px;flex-wrap:wrap;"><strong>Client Material Receiving Slip (Acknowledgement Receipt)</strong><span>${btn}</span></div>
+    <p class="small" style="margin-top:4px;">The client signs for the materials they brought, as checked above — on screen, or on the printed slip. A later delivery gets its own slip (-2, -3).</p>
     ${acks.length ? `<table class="comp-table"><thead><tr><th>Control no.</th><th>Signed by (client)</th><th>Received by</th><th>When</th><th></th></tr></thead><tbody>
       ${acks.map((a) => `<tr><td><strong>${escapeHtml(a.control_no)}</strong></td><td>${a.signature_path ? escapeHtml(a.signed_name || '') : '<span class="small">paper signature</span>'}</td><td>${escapeHtml(a.received_by || '')}</td><td>${escapeHtml(fmtDate(a.signed_at))}</td>
         <td><button class="btn outline sm" onclick="ackPrint('${a.id}','${jobId}')">🖨 Print</button></td></tr>`).join('')}</tbody></table>` : '<p class="small">No receipt yet.</p>'}</div>`;
@@ -193,7 +193,7 @@ function ackSignOpen(jobId) {
   const ov = document.createElement('div'); ov.id = 'ackOv';
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px';
   ov.innerHTML = `<div style="background:#fff;color:#000;border-radius:12px;padding:16px;width:min(560px,100%);max-height:95vh;overflow:auto">
-    <h3 style="margin:0 0 6px">Client signature — Acknowledgement Receipt</h3>
+    <h3 style="margin:0 0 6px">Client signature — Client Material Receiving Slip</h3>
     <p class="small" style="margin:0 0 10px">Ask the client's representative to check the list, then sign below.</p>
     <label class="small">Name of the person signing<input id="ackName" type="text" style="width:100%;margin-top:4px" placeholder="Full name"></label>
     <canvas id="ackPad" width="520" height="200" style="width:100%;height:200px;border:1px solid #999;border-radius:8px;margin-top:10px;touch-action:none;background:#fff"></canvas>
@@ -222,15 +222,42 @@ async function ackSignSave(jobId) {
     if (up.error) throw up.error;
     const { data, error } = await sb.rpc('pmes_ack_sign', { p_job: jobId, p_signed_name: name, p_signature_path: path });
     if (error) throw error;
-    document.getElementById('ackOv').remove(); toast('Acknowledgement Receipt ' + data.control_no + ' saved.', 'success'); render();
+    document.getElementById('ackOv').remove(); toast('Receiving slip ' + data.control_no + ' saved.', 'success'); render();
   } catch (e) { b.disabled = false; toast(e.message, 'error'); }
 }
 async function ackPaper(jobId) {
-  if (!confirm('Create a receipt number and print it for the client to sign on paper?')) return;
+  if (!confirm('Record this delivery and print the slip for the client to sign on paper?')) return;
   try { const { data, error } = await sb.rpc('pmes_ack_sign', { p_job: jobId, p_signed_name: null, p_signature_path: null }); if (error) throw error;
-    toast('Acknowledgement Receipt ' + data.control_no + ' created.', 'success');
+    toast('Receiving slip ' + data.control_no + ' recorded.', 'success');
     const list = await AckData.list(jobId); const a = list.find((x) => x.control_no === data.control_no); if (a) ackPrint(a.id, jobId); render();
   } catch (e) { toast(e.message, 'error'); }
+}
+/* The ONE client-material form (merged 2026-12-05): Client Material Receiving Slip, laid out as the
+   Acknowledgement Receipt FO-ADMN-07. Used before receipt (blank quantities, for the delivery) and after
+   (what was received, with the client's signature when signed on screen). */
+function ackFormHtml(o) {
+  const e = escapeHtml, logo = new URL('icons/labels/co-mssi.png', location.href).href, lines = o.lines || [];
+  const rows = lines.map((l) => {
+    const got = l.received != null && l.condition ? l.received : '';
+    const extra = [l.expected != null && l.expected !== '' ? 'expected ' + l.expected : '', l.condition && l.condition !== 'ok' ? String(l.condition).replace('_', ' ') + (l.note ? ': ' + l.note : '') : '']
+      .filter(Boolean).join(' · ');
+    return `<tr><td class="c">${e(String(got))}</td><td class="c">${e(l.unit || '')}</td><td></td><td></td><td>${e(l.item)}${extra ? ' <i>(' + e(extra) + ')</i>' : ''}</td></tr>`;
+  }).join('');
+  const blanks = Array.from({ length: Math.max(3, 12 - lines.length) }, () => '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>').join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${e(o.no || 'Client Material Receiving Slip')}</title>
+    <style>body{font:12px Arial,sans-serif;color:#000;margin:24px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:5px 7px}.c{text-align:center}
+    h1{font-size:18px;margin:0;text-align:center}.sub{text-align:center;font-size:13px;margin-top:2px}.no{border:none}.ln{border:none;border-bottom:1px solid #000}
+    .sig td{border:none;padding-top:24px;vertical-align:top}.sig .l{border-top:1px solid #000;padding-top:3px;margin-top:4px}@media print{button{display:none}body{margin:10mm}}</style></head><body>
+    <table><tr><td style="width:120px;text-align:center"><img src="${logo}" onerror="this.remove()" style="height:46px"></td>
+      <td><h1>CLIENT MATERIAL RECEIVING SLIP</h1><div class="sub">(Acknowledgement Receipt)</div></td>
+      <td style="width:220px;font-size:11px">Form Code: FO-ADMN-07<br>Version No: 1.0<br>Effective Date: 10/16/2025</td></tr></table>
+    <p style="text-align:center;font-weight:bold;margin:10px 0">88 Jenny's Avenue, Maybunga Pasig City</p>
+    <table><tr><td class="no"><b>CLIENT:</b></td><td class="ln">${e(o.client || '')}${o.project ? ' — ' + e(o.project) : ''}</td><td class="no" style="text-align:right"><b>CONTROL NO:</b></td><td class="ln" style="font-size:16px"><b>${e(o.no || '')}</b></td></tr>
+      <tr><td class="no"><b>DATE:</b></td><td class="ln">${e(o.date || '')}</td><td class="no" style="text-align:right"><b>JOB / QT:</b></td><td class="ln">${e(o.jobCode || '')} &middot; ${e(o.serial || '')}</td></tr></table>
+    <table style="margin-top:10px"><thead><tr><th style="width:80px">QUANTITY</th><th style="width:70px">UNIT</th><th style="width:70px">WIDTH</th><th style="width:70px">LENGTH</th><th>PARTICULARS</th></tr></thead><tbody>${rows}${blanks}</tbody></table>
+    <table class="sig"><tr><td style="width:45%"><b>RECEIVED FROM:</b><div style="height:60px">${o.sig ? `<img src="${o.sig}" style="height:60px">` : ''}</div><div class="l">${e(o.signedName || '')}&nbsp;</div></td><td></td>
+      <td style="width:40%"><b>RECEIVED BY:</b><div style="height:60px"></div><div class="l">${e(o.receivedBy || '')}&nbsp;</div></td></tr></table>
+    <p style="margin-top:16px"><button onclick="print()">Print</button></p></body></html>`;
 }
 async function ackPrint(ackId, jobId) {
   const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print.', 'error');
@@ -239,23 +266,9 @@ async function ackPrint(ackId, jobId) {
     const a = list.find((x) => x.id === ackId); if (!a) throw new Error('Receipt not found');
     let sig = '';
     if (a.signature_path) { const s = await sb.storage.from('pmes-receipts').createSignedUrl(a.signature_path, 600); if (!s.error) sig = s.data.signedUrl; }
-    const e = escapeHtml, logo = new URL('icons/labels/co-mssi.png', location.href).href;
-    const rows = (a.lines || []).map((l) => `<tr><td class="c">${e(String(l.received ?? ''))}</td><td class="c">${e(l.unit || '')}</td><td></td><td></td><td>${e(l.item)}${l.condition && l.condition !== 'ok' ? ' <i>(' + e(l.condition.replace('_', ' ')) + (l.note ? ': ' + e(l.note) : '') + ')</i>' : ''}</td></tr>`).join('');
-    const blanks = Array.from({ length: Math.max(0, 12 - (a.lines || []).length) }, () => '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>').join('');
     w.document.open();
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Acknowledgement Receipt ${e(a.control_no)}</title>
-      <style>body{font:12px Arial,sans-serif;color:#000;margin:24px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:5px 7px}.c{text-align:center}
-      h1{font-size:18px;margin:0;text-align:center}.no{border:none}.ln{border:none;border-bottom:1px solid #000}.sig td{border:none;padding-top:24px;vertical-align:bottom}
-      .sig .l{border-top:1px solid #000;padding-top:3px;margin-top:4px}@media print{button{display:none}body{margin:10mm}}</style></head><body>
-      <table><tr><td style="width:120px;text-align:center"><img src="${logo}" onerror="this.remove()" style="height:46px"></td><td><h1>ACKNOWLEDGEMENT RECEIPT</h1></td>
-        <td style="width:220px;font-size:11px">Form Code: FO-ADMN-07<br>Version No: 1.0<br>Effective Date: 10/16/2025</td></tr></table>
-      <p style="text-align:center;font-weight:bold;margin:10px 0">88 Jenny's Avenue, Maybunga Pasig City</p>
-      <table><tr><td class="no"><b>CLIENT:</b></td><td class="ln">${e(a.client_name || '')}</td><td class="no" style="text-align:right"><b>CONTROL NO:</b></td><td class="ln" style="font-size:16px"><b>${e(a.control_no)}</b></td></tr>
-        <tr><td class="no"><b>DATE:</b></td><td class="ln">${e(new Date(a.signed_at).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }))}</td><td class="no" style="text-align:right"><b>JOB / QT:</b></td><td class="ln">${e(job.job_code || '')} · ${e(job.quotation_serial || '')}</td></tr></table>
-      <table style="margin-top:10px"><thead><tr><th style="width:80px">QUANTITY</th><th style="width:70px">UNIT</th><th style="width:70px">WIDTH</th><th style="width:70px">LENGTH</th><th>PARTICULARS</th></tr></thead><tbody>${rows}${blanks}</tbody></table>
-      <table class="sig"><tr><td style="width:45%"><b>RECEIVED FROM:</b>${sig ? `<div><img src="${sig}" style="height:60px"></div>` : '<div style="height:60px"></div>'}<div class="l">${e(a.signed_name || '')}&nbsp;</div></td><td></td>
-        <td style="width:40%"><b>RECEIVED BY:</b><div style="height:60px"></div><div class="l">${e(a.received_by || '')}</div></td></tr></table>
-      <p style="margin-top:16px"><button onclick="print()">Print</button></p></body></html>`);
+    w.document.write(ackFormHtml({ no: a.control_no, client: a.client_name, date: new Date(a.signed_at).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }),
+      jobCode: job.job_code, serial: job.quotation_serial, lines: a.lines, sig, signedName: a.signed_name, receivedBy: a.received_by }));
     w.document.close();
-  } catch (err) { w.document.body.innerHTML = '<p>Could not prepare the receipt: ' + escapeHtml(err.message) + '</p>'; }
+  } catch (err) { w.document.body.innerHTML = '<p>Could not prepare the slip: ' + escapeHtml(err.message) + '</p>'; }
 }

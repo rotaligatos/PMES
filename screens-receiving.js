@@ -60,7 +60,7 @@ async function drawReceiving() {
   // Details of one job (opened from the list)
   if (State.rcvJobId) {
     const j = jobs.find((x) => x.job_id === State.rcvJobId);
-    if (j) { box.innerHTML = rcvDetail(j); window.scrollTo(0, 0); return; }
+    if (j) { box.innerHTML = rcvDetail(j); window.scrollTo(0, 0); rcvAckFill(j); return; }
     State.rcvJobId = null;
   }
   State._rcvJobs = jobs;
@@ -134,7 +134,7 @@ function rcvDetail(j) {
   if (r.cm.length) parts.push(stream('👤', 'Client-supplied', (j.cmr_no ? escapeHtml(j.cmr_no) + ' · ' : '') + (r.clientOpen ? r.clientOpen + ' to check' : 'done')
       + (r.missing ? ' · <span class="badge amber">' + r.missing + ' missing details</span>' : ''),
     `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button class="btn outline sm" onclick="printCMRSlip('${j.job_id}')">🖨 Client Material Receiving Slip</button></div>`
-      + renderClientMatBlock(j.job_id, r.cm)));
+      + renderClientMatBlock(j.job_id, r.cm) + `<div id="rcvAck_${j.job_id}"></div>`));
   return `<button class="btn outline sm" onclick="rcvBack()" style="margin-bottom:10px;">← All deliveries</button>
   <div class="card">
     <div class="flex-between" style="gap:8px;flex-wrap:wrap;">
@@ -180,41 +180,26 @@ async function drawReceivingGranted() {
    (CMR-YYMMDD-NNN, pmes_cmr_assign — issued on first print), listing what the quotation says the
    client brings. Signed by whoever delivered it and by Receiving; a copy goes back with the driver. */
 async function printCMRSlip(jobId) {
+  // Before receipt: the slip for the delivery, laid out as the Acknowledgement Receipt (one form — 2026-12-05).
   const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print.', 'error');
   w.document.write('<p style="font-family:sans-serif">Preparing…</p>');
   try {
     let cmr = null;
     try { const { data, error } = await sb.rpc('pmes_cmr_assign', { p_job: jobId }); if (!error) cmr = data; } catch (e) {}
     const [job, lines] = await Promise.all([Data.getJob(jobId), InboundData.client(jobId)]);
-    cmr = cmr || job.cmr_no || null;
     let q = {};
-    try { const { data } = await sb.from('quotations').select('client_name,project_name,company').eq('serial', job.quotation_serial).maybeSingle(); q = data || {}; } catch (e) {}
-    const e = escapeHtml, cond = (c) => c ? (IN_COND[c] || ['', c])[1] : '';
-    const body = lines.length ? lines.map((l) => `<tr><td>${l.line_no}</td><td><b>${e(l.item)}</b>${l.details_missing ? '<br><small>Details missing on the quotation — write what actually arrived</small>' : ''}${l.source === 'added' ? ' <small>(added on arrival)</small>' : ''}</td>
-        <td>${l.qty_expected ?? ''} ${e(l.unit || '')}</td><td>${l.condition ? l.qty_received : ''}</td><td>${e(cond(l.condition))}</td><td>${e(l.note || '')}</td></tr>`).join('')
-      : '<tr><td colspan="6">No client-supplied items listed on the quotation.</td></tr>';
-    const blank = Array.from({ length: 3 }, () => '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
+    try { const { data } = await sb.from('quotations').select('client_name,project_name').eq('serial', job.quotation_serial).maybeSingle(); q = data || {}; } catch (e) {}
     w.document.open();
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${e(cmr || 'Client Material Receiving Slip')}</title>
-      <style>body{font-family:Arial,sans-serif;font-size:11px;color:#000;margin:18px}h1{font-size:16px;margin:0}
-      .hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:8px}
-      .no{font-size:15px;font-weight:bold;border:2px solid #000;padding:4px 8px}
-      .meta td{border:none;padding:2px 8px 2px 0}table{width:100%;border-collapse:collapse}
-      .items th,.items td{border:1px solid #444;padding:4px 5px;text-align:left;vertical-align:top}.items th{background:#eee}
-      .sig{display:flex;gap:24px;margin-top:34px}.sig div{flex:1;border-top:1px solid #000;padding-top:3px;text-align:center}
-      .foot{margin-top:14px;font-size:10px;color:#333}@media print{button{display:none}}</style></head><body>
-      <button onclick="print()">Print</button>
-      <div class="hd"><div><h1>Client Material Receiving Slip</h1><div>${e(job.destination_company || 'MSSI')} — Manila plant</div></div>
-        <div class="no">${e(cmr || 'No number yet')}</div></div>
-      <table class="meta"><tr><td><b>Job</b> ${e(job.job_code)}</td><td><b>Quotation</b> ${e(job.quotation_serial || '')}</td><td><b>Date received</b> ____________________</td></tr>
-        <tr><td><b>Client</b> ${e(q.client_name || '')}</td><td><b>Project</b> ${e(q.project_name || '')}</td><td><b>Printed</b> ${e(new Date().toLocaleString('en-PH'))}</td></tr></table>
-      <h3 style="margin:12px 0 4px;font-size:12px;">Items the client supplies</h3>
-      <table class="items"><thead><tr><th style="width:24px">#</th><th>Item (type · brand · colour · size · thickness)</th><th style="width:70px">Expected</th><th style="width:70px">Received</th><th style="width:80px">Condition</th><th>Remarks</th></tr></thead>
-      <tbody>${body}${blank}</tbody></table>
-      <p class="foot">Condition: OK · Short · Damaged · Wrong item. Damaged or wrong items are photographed on arrival. Quality is inspected by QA after receiving.</p>
-      <div class="sig"><div>Delivered by (client's representative / driver)<br>Name, signature, date</div><div>Received by (Material Receiving)<br>Name, signature, date</div><div>Noted by (Production supervisor)</div></div>
-      <p class="foot">Copy 1 — Production / Receiving &nbsp;·&nbsp; Copy 2 — Client</p>
-      </body></html>`);
+    w.document.write(ackFormHtml({ no: cmr || job.cmr_no || '', client: q.client_name, project: q.project_name, date: '',
+      jobCode: job.job_code, serial: job.quotation_serial,
+      lines: lines.map((l) => ({ item: l.item, unit: l.unit, expected: l.qty_expected, received: l.qty_received, condition: l.condition, note: l.note })) }));
     w.document.close();
   } catch (err) { w.document.body.innerHTML = '<p>Could not prepare the slip: ' + escapeHtml(err.message) + '</p>'; }
+}
+
+// The signing / receipts box under the client-supplied stream (shared with the job page).
+async function rcvAckFill(j) {
+  const el = document.getElementById('rcvAck_' + j.job_id); if (!el || !j._r.cm.length) return;
+  const acks = await AckData.list(j.job_id).catch(() => []);
+  el.innerHTML = renderAckBlock(j.job_id, j._r.cm, acks);
 }
