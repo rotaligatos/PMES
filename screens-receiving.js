@@ -18,7 +18,7 @@ async function renderReceiving(main) {
     <div class="flex-between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
       <p class="page-sub" style="margin:0;">Check every delivery against the MRF or the client list — right item, right quantity, good condition. QA inspects quality after you.</p>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <input type="search" id="rcvQ" placeholder="🔍 Search JO, QT, client, project, MRF…" value="${escapeHtml(State.rcvQ || '')}" style="width:280px;max-width:100%;height:38px;min-height:38px;">
+        <input type="search" id="rcvQ" placeholder="🔍 Search JO, QT, client, STS, SO, MRF…" value="${escapeHtml(State.rcvQ || '')}" style="width:280px;max-width:100%;height:38px;min-height:38px;">
         <label class="small" style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="rcvAll" ${showAll ? 'checked' : ''}> Show finished jobs too</label>
         ${State.realMe && State.realMe.role === 'admin' ? '<button class="btn outline sm" onclick="rcvDemoReset()" title="Recreate the two demo jobs (JO-…-DEMO1, JO-…-DEMO2) to try Receiving again">↺ Reset demo jobs</button>' : ''}
         <select id="rcvCo" style="width:auto;min-width:140px;"><option value="">All companies</option><option value="MSSI">MSSI</option><option value="WCLI">WCLI</option><option value="CWLI">CWLI</option></select>
@@ -41,7 +41,7 @@ function _rcvJob(j) {
   const mrs = j.mrs || [], cm = j.client_materials || [];
   const internal = mrs.filter((m) => m.stream !== 'purchase'), outsourced = mrs.filter((m) => m.stream === 'purchase');
   const open = (list) => list.filter((m) => RCV_OPEN.includes(m.status)).length;
-  const waiting = (list) => list.filter((m) => m.status === 'authorized').length;
+  const waiting = (list) => list.filter((m) => ['awaiting_so', 'authorized'].includes(m.status)).length;
   const clientOpen = cm.filter((l) => !l.condition).length;
   const missing = cm.filter((l) => l.details_missing && !l.condition).length;
   return { mrs, cm, internal, outsourced, clientOpen, missing,
@@ -70,7 +70,7 @@ async function drawReceiving() {
 // Words typed in the search box must all appear in the job's JO, QT, client, project, company, MRF / CMR numbers or items.
 function _rcvMatch(j, q) {
   const hay = [j.job_code, j.serial, j.client, j.project, j.company, j.cmr_no,
-    ...(j.mrs || []).flatMap((m) => [m.mr_no, ...(m.lines || []).map((l) => [l.item, l.color].join(' '))]),
+    ...(j.mrs || []).flatMap((m) => [m.mr_no, m.sts_no, m.so_number, m.order_form_no, m.ticket_ref, m.si_number, ...(m.lines || []).map((l) => [l.item, l.color].join(' '))]),
     ...(j.client_materials || []).map((l) => l.item)].filter(Boolean).join(' ').toLowerCase();
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
@@ -109,9 +109,9 @@ function rcvRow(j) {
     return `<span class="rcv-chip ${open ? 'todo' : ''}">${icon} ${label}: ${t}</span>`;
   };
   const streams = [
-    r.internal.length ? chip('🏭', 'Internal', r.intOpen, r.intWait, true) : '',
-    r.outsourced.length ? chip('🛒', 'Outsourced', r.outOpen, r.outWait, true) : '',
-    r.cm.length ? chip('👤', 'Client', r.clientOpen, 0, true) : '',
+    r.cm.length ? chip('👤', 'Client-supplied', r.clientOpen, 0, true) : '',
+    r.outsourced.length ? chip('🛒', 'Purchased', r.outOpen, r.outWait, true) : '',
+    r.internal.length ? chip('🏭', 'Stock transfer', r.intOpen, r.intWait, true) : '',
   ].join('');
   const flags = [r.missing ? `<span class="badge amber">${r.missing} missing details</span>` : '', r.concerns ? '<span class="badge red">⚠ Concern open</span>' : '',
     r.withQa ? `<span class="badge gray">${r.withQa} with QA</span>` : ''].filter(Boolean).join(' ');
@@ -129,12 +129,12 @@ function rcvDetail(j) {
   const stream = (icon, title, sub, body) => `<div class="rcv-stream"><div class="rcv-stream-h"><strong style="font-size:16px;">${icon} ${title}</strong> <span class="small">${sub}</span></div>${body}</div>`;
   const mrSub = (o, w) => [o ? o + ' to check' : '', w ? w + ' coming' : '', !o && !w ? 'done' : ''].filter(Boolean).join(' · ');
   const parts = [];
-  if (r.internal.length) parts.push(stream('🏭', 'Internal — WCLI / warehouse', mrSub(r.intOpen, r.intWait), renderMRBlocks(r.internal)));
-  if (r.outsourced.length) parts.push(stream('🛒', 'Outsourced — purchased', mrSub(r.outOpen, r.outWait), renderMRBlocks(r.outsourced)));
-  if (r.cm.length) parts.push(stream('👤', 'Client-supplied', (j.cmr_no ? escapeHtml(j.cmr_no) + ' · ' : '') + (r.clientOpen ? r.clientOpen + ' to check' : 'done')
+  if (r.cm.length) parts.push(stream('👤', 'Supplied by the client', (j.cmr_no ? escapeHtml(j.cmr_no) + ' · ' : '') + (r.clientOpen ? r.clientOpen + ' to check' : 'done')
       + (r.missing ? ' · <span class="badge amber">' + r.missing + ' missing details</span>' : ''),
     `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button class="btn outline sm" onclick="printCMRSlip('${j.job_id}')">🖨 Client Material Receiving Slip</button></div>`
       + renderClientMatBlock(j.job_id, r.cm) + `<div id="rcvAck_${j.job_id}"></div>`));
+  if (r.outsourced.length) parts.push(stream('🛒', 'Purchased / outsourced', mrSub(r.outOpen, r.outWait), renderMRBlocks(r.outsourced)));
+  if (r.internal.length) parts.push(stream('🏭', 'Stock transfer — from the warehouse (STS)', mrSub(r.intOpen, r.intWait), renderMRBlocks(r.internal)));
   return `<button class="btn outline sm" onclick="rcvBack()" style="margin-bottom:10px;">← All deliveries</button>
   <div class="card">
     <div class="flex-between" style="gap:8px;flex-wrap:wrap;">

@@ -463,8 +463,8 @@ function renderMRBlocks(mrs) {
   // Rommel 2026-09-27: the materials person checks every item on its own — OK / Short / Damaged,
   // a note, and a photo for damaged ones. The database (pmes_mr_receive) enforces the same rules.
   const canReceive = pmesAct('receive_materials', (State.me && State.me.role === 'materials') || pmesCan('supervisor'));
-  const pill = (st) => { const c = { authorized: 'blue', partially_issued: 'amber', issued: 'amber', partially_received: 'amber', received: 'green', closed: 'gray', cancelled: 'red' }[st] || 'gray';
-    const t = { authorized: 'Waiting for KEYSTONE to process', partially_issued: 'Warehouse partly processed', issued: 'Processed — check each item', partially_received: 'Partly received', received: 'Received' }[st] || st;
+  const pill = (st, m) => { const c = { awaiting_so: 'blue', authorized: 'blue', partially_issued: 'amber', issued: 'amber', partially_received: 'amber', received: 'green', closed: 'gray', cancelled: 'red' }[st] || 'gray';
+    const t = { awaiting_so: 'Waiting for the Odoo SO', authorized: m && m.transfer_flow ? 'Waiting for the warehouse to transfer' : 'Waiting for KEYSTONE to process', partially_issued: 'Warehouse partly processed', issued: 'Processed — check each item', partially_received: 'Partly received', received: 'Received' }[st] || st;
     return '<span class="badge ' + c + '">' + escapeHtml(t) + '</span>'; };
   const condPill = (l) => {
     if (!l.condition) return '';
@@ -475,8 +475,15 @@ function renderMRBlocks(mrs) {
     const open = canReceive && ['partially_issued', 'issued', 'partially_received'].includes(m.status);
     const waiting = m.status === 'authorized';
     const lines = m.lines || [];
-    const head = `<div class="flex-between" style="gap:8px;flex-wrap:wrap;"><strong class="mono">${escapeHtml(m.mr_no || '')}</strong> <span class="small">${m.stream === 'purchase' ? 'purchase (outsource / made-to-order)' : 'warehouse'}</span> ${pill(m.status)}</div>
-      <div class="small" style="margin-top:4px;">${m.processed_by ? 'Processed by ' + escapeHtml(m.processed_by) + ', ' + fmtDate(m.processed_at) : 'Not yet processed by the warehouse'}${m.received_by ? ' · Received by ' + escapeHtml(m.received_by) + ', ' + fmtDate(m.received_at) : ''}</div>`;
+    // Warehouse stock arrives on a Stock Transfer Slip (Admin, 2026-12-05): MSSI direct → Order Form + Odoo SO; WCLI → Odoo ticket / SI.
+    const refs = [m.sts_no ? '' : m.mr_no, m.sts_no ? 'MRF ' + m.mr_no : '', m.order_form_no ? 'Order Form ' + m.order_form_no : '', m.so_number ? 'SO ' + m.so_number : '',
+      m.ticket_ref ? 'Odoo ticket ' + m.ticket_ref : '', m.si_number ? 'SI ' + m.si_number : ''].filter(Boolean).map(escapeHtml).join(' · ');
+    const title = m.sts_no ? 'Stock Transfer Slip <span class="mono">' + escapeHtml(m.sts_no) + '</span>'
+      : m.stream === 'purchase' ? 'Purchase <span class="mono">' + escapeHtml(m.mr_no || '') + '</span>'
+      : m.transfer_flow ? 'Stock transfer — <span class="small">no STS yet</span>' : 'Warehouse <span class="mono">' + escapeHtml(m.mr_no || '') + '</span>';
+    const head = `<div class="flex-between" style="gap:8px;flex-wrap:wrap;"><strong style="font-size:15px;">${title}</strong> ${pill(m.status, m)}</div>
+      ${refs && (m.sts_no || m.transfer_flow) ? '<div class="small" style="margin-top:2px;">' + refs + '</div>' : ''}
+      <div class="small" style="margin-top:4px;">${m.processed_by ? 'Processed by ' + escapeHtml(m.processed_by) + ', ' + fmtDate(m.processed_at) : (m.stream === 'purchase' ? 'Not yet processed by procurement' : 'Not yet transferred by the warehouse')}${m.received_by ? ' · Received by ' + escapeHtml(m.received_by) + ', ' + fmtDate(m.received_at) : ''}</div>`;
     const spec = (l) => [l.color, l.thickness_mm ? l.thickness_mm + ' mm' : ''].filter(Boolean).map(escapeHtml).join(' · ');
     const itemCell = (l) => `<strong>${escapeHtml(l.item)}</strong>${spec(l) ? ' <span class="mr-spec">' + spec(l) + '</span>' : ''}${l.area ? '<br><span class="small">' + escapeHtml(l.area) + '</span>' : ''}`;
     if (waiting) {

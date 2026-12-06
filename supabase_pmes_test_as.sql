@@ -3,3 +3,6 @@
 -- app_sees_test(): while viewing as a test account, test / demo jobs (QT-X…) are visible.
 -- pmes_demo_receiving_reset(): admin-only; recreates DEMO-RCV-01 / DEMO-RCV-02 (migration pmes_demo_receiving_reset).
 -- 2026-12-06 migration pmes_demo_receiving_realistic: demo reset now makes JO-YYMMDD-DEMO1/2 (QT-XDEMO-0000n) with one warehouse MRF (MR-YYMMDD-WD01: complete, staggered and not-yet-issued lines) and one purchase MRF (MR-YYMMDD-PD01); pmes_materials_inbox falls back to mother_jo client/project.
+-- 2026-12-06 migrations pmes_job_mrs_transfer_refs + pmes_demo_reset_admin_check: pmes_job_mrs also returns
+-- transfer_flow, order_form_no, so_number, sts_no, si_number, ticket_ref and line category. Demo warehouse MRF
+-- carries STS-DEMO-0001 (Order Form flow). pmes_demo_receiving_reset() wraps pmes_demo_receiving_reset_base() and checks admin.
