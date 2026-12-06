@@ -49,7 +49,7 @@ async function drawMaterials() {
   const jobs = data || [];
   const toReceive = (j) => (j.mrs || []).filter((m) => ['partially_issued', 'issued', 'partially_received'].includes(m.status)).length;
   const toInspect = (j) => Math.max(0, (j.boards_planned || 0) - (j.boards_inspected || 0));
-  const clientOpen = (j) => (j.client_materials || []).filter((l) => !l.condition).length;
+  const clientOpen = (j) => (j.client_materials || []).filter((l) => !(l.deliveries || []).length || (l.remaining != null && Number(l.remaining) > 0)).length;
   const qaOpen = (j) => +j.qa_to_inspect || 0;
   const needs = (j) => toReceive(j) > 0 || toInspect(j) > 0 || qaOpen(j) > 0 || (j.board_requests_open || 0) > 0 || clientOpen(j) > 0 || (j.concerns || []).length > 0;
   const tot = { recv: jobs.reduce((n, j) => n + toReceive(j), 0), insp: jobs.reduce((n, j) => n + toInspect(j), 0), qa: jobs.reduce((n, j) => n + qaOpen(j), 0),

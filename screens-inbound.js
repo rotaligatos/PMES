@@ -8,7 +8,8 @@
    pmes_mr_receive (condition wrong_item). pmes_jo_check refuses while a concern is open. */
 
 const InboundData = {
-  async client(jobId) { const { data, error } = await sb.from('pmes_client_materials').select('*').eq('job_id', jobId).order('line_no'); if (error) throw error; return data || []; },
+  // Lines with their delivery history (locked) and what is still to come — pmes_client_mat_lines.
+  async client(jobId) { const { data, error } = await sb.rpc('pmes_client_mat_lines', { p_job: jobId }); if (error) throw error; return data || []; },
   async concerns(jobId) { const { data, error } = await sb.from('pmes_material_concerns').select('*').eq('job_id', jobId).order('raised_at', { ascending: false }); if (error) throw error; return data || []; },
   async openConcernJobs() { const { data, error } = await sb.from('pmes_material_concerns').select('job_id').eq('status', 'open'); if (error) return {}; const m = {}; (data || []).forEach((r) => { m[r.job_id] = (m[r.job_id] || 0) + 1; }); return m; },
   async rpc(fn, args) { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; },
@@ -20,33 +21,47 @@ const IN_COND = { ok: ['green', 'OK'], short: ['amber', 'Short'], damaged: ['red
 function inCondPill(c) { if (!c) return '<span class="badge gray">Not checked</span>'; const x = IN_COND[c] || ['gray', c]; return '<span class="badge ' + x[0] + '">' + x[1] + '</span>'; }
 
 /* ---- client-supplied materials ---- */
+// One line's earlier deliveries — locked, kept for tracking (Rommel 2026-12-06).
+function cmHistoryHtml(l) {
+  const ds = l.deliveries || [];
+  if (!ds.length) return '';
+  const qa = (d) => d.qa_result ? (d.qa_result === 'damaged' ? '<span class="badge red">QA: ' + (d.qa_damaged_qty || 0) + ' with quality problem</span>' : '<span class="badge green">QA passed</span>') : '';
+  return `<table class="cm-hist"><tbody>${ds.map((d) => `<tr>
+      <td class="cm-hist-n">🔒 Delivery ${d.delivery_no}</td><td>${fmtDate(d.checked_at)}</td>
+      <td><b>${d.qty}</b> ${escapeHtml(l.unit || '')}${d.remaining_before != null ? ' <span class="small">of ' + d.remaining_before + ' expected</span>' : ''}</td>
+      <td>${inCondPill(d.condition)} ${qa(d)}</td>
+      <td class="small">${escapeHtml(d.note || '')}${d.qa_note ? ' · QA: ' + escapeHtml(d.qa_note) : ''}</td>
+      <td class="small">${escapeHtml(d.checked_by || '')}${d.photo ? ` <button class="btn outline sm" onclick="viewReceiptPhoto('${encodeURIComponent(d.photo)}')">Photo</button>` : ''}</td></tr>`).join('')}
+    ${l.qa_result ? `<tr><td colspan="6" class="small">Latest QA on this line: ${l.qa_result === 'damaged' ? (l.qa_damaged_qty || 0) + ' with quality problem — ' + escapeHtml(l.qa_note || '') : 'passed'}</td></tr>` : ''}
+  </tbody></table>`;
+}
+function cmLineDone(l) { return l.remaining != null && Number(l.remaining) <= 0; }
+
 function renderClientMatBlock(jobId, lines) {
   const can = _inCanCheck();
   const head = `<div class="flex-between" style="gap:8px;flex-wrap:wrap;"><strong>Client-supplied materials</strong>
     ${can ? `<button class="btn outline sm" onclick="clientMatAdd('${jobId}')">+ Item arrived that is not listed</button>` : ''}</div>
-    <p class="small" style="margin-top:4px;">What the client said they will bring (from the quotation). Receiving checks the item and counts it; QA checks its quality.</p>`;
+    <p class="small" style="margin-top:4px;">What the client said they will bring (from the quotation). Each check is saved as a delivery and locked; anything short, wrong or with a quality problem stays open for the next delivery.</p>`;
   if (!lines.length) return `<div class="mr-block">${head}<p class="small">None listed on the quotation.</p></div>`;
-  if (!can) return `<div class="mr-block">${head}<table class="comp-table"><thead><tr><th>Item</th><th>Expected</th><th>Received</th><th>Check</th></tr></thead><tbody>
-    ${lines.map((l) => `<tr><td><strong>${escapeHtml(l.item)}</strong>${l.source === 'added' ? ' <span class="small">(added on arrival)</span>' : ''}</td><td>${l.qty_expected ?? '—'} ${escapeHtml(l.unit || '')}</td><td>${l.qty_received}</td>
-      <td>${inCondPill(l.condition)}${l.note ? '<div class="small">' + escapeHtml(l.note) + '</div>' : ''}${l.photo ? `<button class="btn outline sm" onclick="viewReceiptPhoto('${encodeURIComponent(l.photo)}')">View photo</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  const title = (l) => '<strong>' + escapeHtml(l.item) + '</strong>' + (l.source === 'added' ? ' <span class="small">(added on arrival)</span>' : '')
+    + (l.details_missing && !(l.deliveries || []).length ? ' <span class="badge amber">Details missing — write what arrived in the note</span>' : '');
+  const doneRow = (l) => `<div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div class="mr-item">${title(l)}</div>
+      <span class="badge green">✓ Complete — ${(Number(l.accepted) || 0) - (Number(l.damaged) || 0)} of ${l.qty_expected ?? '—'} ${escapeHtml(l.unit || '')} good</span></div>`;
+  const anyOpen = lines.some((l) => !cmLineDone(l));
   return `<div class="mr-block">${head}
-    ${lines.map((l) => `<div class="mr-line cm-line" data-job="${jobId}" data-line="${l.id}" data-expected="${l.qty_expected ?? ''}" ${l.condition ? 'data-cond="' + l.condition + '"' : ''}>
-      ${mrLineRow('<strong>' + escapeHtml(l.item) + '</strong>' + (l.source === 'added' ? ' <span class="small">(added on arrival)</span>' : '') + (l.details_missing ? ' <span class="badge amber">Details missing — write what arrived in the note</span>' : '') + (l.checked_by ? ' <span class="small">· checked by ' + escapeHtml(l.checked_by) + '</span>' : ''),
-        l.qty_expected, null, l.unit, l.qty_received, l.condition, l.note, l.photo)}
-      </div>`).join('')}
-    <div style="display:flex;justify-content:flex-end;margin-top:10px;"><button class="btn primary sm" onclick="clientMatSubmit('${jobId}')">Confirm client materials</button></div></div>`;
-}
-async function clientMatAdd(jobId) {
-  const item = (prompt('What arrived from the client? (type, brand, colour, size, thickness)') || '').trim(); if (!item) return;
-  const q = prompt('How many?'); if (q === null) return;
-  const unit = (prompt('Unit (pcs, sheets, rolls…)', 'pcs') || 'pcs').trim();
-  try { await InboundData.rpc('pmes_client_mat_add', { p_job: jobId, p_item: item, p_qty: q === '' ? null : Number(q), p_unit: unit }); toast('Added — now check it below.', 'success'); render(); }
-  catch (e) { toast(e.message, 'error'); }
+    ${lines.map((l) => {
+      const ds = l.deliveries || [], next = ds.length + 1;
+      const body = cmLineDone(l) || !can ? (cmLineDone(l) ? doneRow(l) : `<div class="mr-item">${title(l)}</div><div class="small">${ds.length ? 'Still to come: ' + (l.remaining ?? '—') + ' ' + escapeHtml(l.unit || '') : 'Not checked yet'}</div>`)
+        : (ds.length ? `<div class="small cm-next">Delivery ${next} — still to come</div>` : '')
+          + mrLineRow(title(l), l.remaining != null ? l.remaining : l.qty_expected, ds.length ? l.qty_expected : null, l.unit, null, null, '', null);
+      return `<div class="mr-line cm-line" data-job="${jobId}" data-line="${l.id}" data-expected="${l.remaining ?? l.qty_expected ?? ''}">${body}${cmHistoryHtml(l)}</div>`;
+    }).join('')}
+    ${can && anyOpen ? `<div style="display:flex;justify-content:flex-end;margin-top:10px;"><button class="btn primary sm" onclick="clientMatSubmit('${jobId}')">Confirm this delivery</button></div>` : ''}</div>`;
 }
 async function clientMatSubmit(jobId) {
   const rows = [...document.querySelectorAll('.cm-line[data-job="' + jobId + '"]')], lines = [];
   for (const row of rows) {
-    const qEl = row.querySelector('.mrQty'); if (qEl.value === '' && !row.dataset.cond) continue;   // not checked yet — skip
+    const qEl = row.querySelector('.mrQty'); if (!qEl || (qEl.value === '' && !row.dataset.cond)) continue;   // done, or nothing entered — skip
     const qty = qEl.value === '' ? 0 : Number(qEl.value);
     const cond = row.dataset.cond || '';
     const item = row.querySelector('strong').textContent;
@@ -68,7 +83,8 @@ async function clientMatSubmit(jobId) {
     lines.push(line);
   }
   if (!lines.length) return toast('Enter what arrived for at least one item.', 'error');
-  try { await InboundData.rpc('pmes_client_mat_receive', { p_job: jobId, p_lines: lines }); toast('Client materials checked.', 'success'); render(); }
+  if (!confirm('Save this delivery? Once saved it is locked and kept on record; anything missing stays open for the next delivery.')) return;
+  try { await InboundData.rpc('pmes_client_mat_receive', { p_job: jobId, p_lines: lines }); toast('Delivery saved.', 'success'); render(); }
   catch (e) { toast(e.message, 'error'); }
 }
 

@@ -42,10 +42,13 @@ function _rcvJob(j) {
   const internal = mrs.filter((m) => m.stream !== 'purchase'), outsourced = mrs.filter((m) => m.stream === 'purchase');
   const open = (list) => list.filter((m) => RCV_OPEN.includes(m.status)).length;
   const waiting = (list) => list.filter((m) => ['awaiting_so', 'authorized'].includes(m.status)).length;
-  const clientOpen = cm.filter((l) => !l.condition).length;
-  const missing = cm.filter((l) => l.details_missing && !l.condition).length;
-  return { mrs, cm, internal, outsourced, clientOpen, missing,
-    openN: open(mrs) + clientOpen, waitN: waiting(mrs),
+  // Client lines: never checked = to check; checked but something still missing = coming.
+  const seen = (l) => (l.deliveries || []).length > 0, left = (l) => l.remaining == null ? false : Number(l.remaining) > 0;
+  const clientOpen = cm.filter((l) => !seen(l)).length;
+  const clientWait = cm.filter((l) => seen(l) && left(l)).length;
+  const missing = cm.filter((l) => l.details_missing && !seen(l)).length;
+  return { mrs, cm, internal, outsourced, clientOpen, clientWait, missing,
+    openN: open(mrs) + clientOpen, waitN: waiting(mrs) + clientWait,
     intOpen: open(internal), outOpen: open(outsourced), intWait: waiting(internal), outWait: waiting(outsourced),
     withQa: +j.qa_to_inspect || 0, concerns: (j.concerns || []).length,
     relevant: mrs.length > 0 || cm.length > 0 };
@@ -109,7 +112,7 @@ function rcvRow(j) {
     return `<span class="rcv-chip ${open ? 'todo' : ''}">${icon} ${label}: ${t}</span>`;
   };
   const streams = [
-    r.cm.length ? chip('👤', 'Client-supplied', r.clientOpen, 0, true) : '',
+    r.cm.length ? chip('👤', 'Client-supplied', r.clientOpen, r.clientWait, true) : '',
     r.outsourced.length ? chip('🛒', 'Purchased', r.outOpen, r.outWait, true) : '',
     r.internal.length ? chip('🏭', 'Stock transfer', r.intOpen, r.intWait, true) : '',
   ].join('');
@@ -129,7 +132,7 @@ function rcvDetail(j) {
   const stream = (icon, title, sub, body) => `<div class="rcv-stream"><div class="rcv-stream-h"><strong style="font-size:16px;">${icon} ${title}</strong> <span class="small">${sub}</span></div>${body}</div>`;
   const mrSub = (o, w) => [o ? o + ' to check' : '', w ? w + ' coming' : '', !o && !w ? 'done' : ''].filter(Boolean).join(' · ');
   const parts = [];
-  if (r.cm.length) parts.push(stream('👤', 'Supplied by the client', (j.cmr_no ? escapeHtml(j.cmr_no) + ' · ' : '') + (r.clientOpen ? r.clientOpen + ' to check' : 'done')
+  if (r.cm.length) parts.push(stream('👤', 'Supplied by the client', (j.cmr_no ? escapeHtml(j.cmr_no) + ' · ' : '') + ([r.clientOpen ? r.clientOpen + ' to check' : '', r.clientWait ? r.clientWait + ' still to come' : ''].filter(Boolean).join(' · ') || 'done')
       + (r.missing ? ' · <span class="badge amber">' + r.missing + ' missing details</span>' : ''),
     `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button class="btn outline sm" onclick="printCMRSlip('${j.job_id}')">🖨 Client Material Receiving Slip</button></div>`
       + renderClientMatBlock(j.job_id, r.cm) + `<div id="rcvAck_${j.job_id}"></div>`));

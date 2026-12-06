@@ -6,3 +6,7 @@
 -- 2026-12-06 migrations pmes_job_mrs_transfer_refs + pmes_demo_reset_admin_check: pmes_job_mrs also returns
 -- transfer_flow, order_form_no, so_number, sts_no, si_number, ticket_ref and line category. Demo warehouse MRF
 -- carries STS-DEMO-0001 (Order Form flow). pmes_demo_receiving_reset() wraps pmes_demo_receiving_reset_base() and checks admin.
+-- 2026-12-06 migrations pmes_client_mat_deliveries + pmes_inbox_client_history: client-supplied receiving is an
+-- append-only delivery log (pmes_client_mat_deliveries). pmes_client_mat_receive adds a delivery for what remains
+-- (refuses a complete line); QA on earlier deliveries moves into their history; pmes_client_mat_lines(job) returns
+-- lines + deliveries + remaining; pmes_ack_sign puts only unslipped deliveries on a slip. Existing checks = delivery 1.
