@@ -40,8 +40,11 @@ async function renderReceiving(main) {
 function _rcvJob(j) {
   const mrs = j.mrs || [], cm = j.client_materials || [];
   const internal = mrs.filter((m) => m.stream !== 'purchase'), outsourced = mrs.filter((m) => m.stream === 'purchase');
-  const open = (list) => list.filter((m) => RCV_OPEN.includes(m.status)).length;
-  const waiting = (list) => list.filter((m) => ['awaiting_so', 'authorized'].includes(m.status)).length;
+  // An MRF is "to check" only if a line has something sent but not yet counted; otherwise it waits on the warehouse.
+  const hasRem = (m) => (m.lines || []).some((l) => Number(l.remaining ?? (l.issued - (l.received || 0))) > 0);
+  const owed = (m) => (m.lines || []).some((l) => Number(l.received || 0) - Number(l.qa_damaged_qty || 0) < Number(l.qty));
+  const open = (list) => list.filter((m) => RCV_OPEN.includes(m.status) && hasRem(m)).length;
+  const waiting = (list) => list.filter((m) => ['awaiting_so', 'authorized'].includes(m.status) || (RCV_OPEN.includes(m.status) && !hasRem(m) && owed(m))).length;
   // Client lines: never checked = to check; checked but something still missing = coming.
   const seen = (l) => (l.deliveries || []).length > 0, left = (l) => l.remaining == null ? false : Number(l.remaining) > 0;
   const clientOpen = cm.filter((l) => !seen(l)).length;

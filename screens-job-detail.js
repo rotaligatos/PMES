@@ -497,22 +497,27 @@ function renderMRBlocks(mrs) {
       return `<div class="mr-block">${head}
         <table class="comp-table" style="margin-top:8px;"><thead><tr><th>Item</th><th>Unit</th><th>Requested</th><th>Processed</th><th>Received</th><th>Check</th></tr></thead><tbody>
         ${lines.map((l) => `<tr><td>${itemCell(l)}</td><td>${escapeHtml(l.unit || '')}</td><td>${l.qty}</td><td>${l.issued}</td><td>${l.received}</td>
-          <td>${condPill(l)}${l.note ? '<div class="small">' + escapeHtml(l.note) + '</div>' : ''}${l.photo ? `<button class="btn outline sm" style="margin-top:4px;" onclick="viewReceiptPhoto('${encodeURIComponent(l.photo)}')">View photo</button>` : ''}${l.checked_by ? '<div class="small">' + escapeHtml(l.checked_by) + ' ' + fmtDate(l.checked_at) + '</div>' : ''}</td></tr>`).join('')}
+          <td>${condPill(l)}${l.note ? '<div class="small">' + escapeHtml(l.note) + '</div>' : ''}${l.photo ? `<button class="btn outline sm" style="margin-top:4px;" onclick="viewReceiptPhoto('${encodeURIComponent(l.photo)}')">View photo</button>` : ''}${l.checked_by ? '<div class="small">' + escapeHtml(l.checked_by) + ' ' + fmtDate(l.checked_at) + '</div>' : ''}</td></tr>
+          ${(l.deliveries || []).length ? '<tr><td colspan="6" style="padding-top:0;">' + cmHistoryHtml(l, 'mr') + '</td></tr>' : ''}`).join('')}
         </tbody></table></div>`;
     }
     return `<div class="mr-block">${head}
       <p class="small" style="margin-top:8px;">Type how many of the <strong>right item</strong> arrived — it shows OK or Short by itself. Tick <strong>Wrong item</strong> only if something else came (say what, take a photo). QA checks quality afterwards.</p>
       ${lines.map((l) => {
-        const can = l.issued > 0;
-        const cond = l.condition || '';
-        return `<div class="mr-line" data-mr="${m.id}" data-line="${l.id}" data-issued="${l.issued}" data-expected="${l.issued}" ${cond ? 'data-cond="' + cond + '"' : ''}>
-          ${can ? mrLineRow(itemCell(l), l.issued, l.qty, l.unit, l.received, cond, l.note, l.photo) : `<div class="mr-item">${itemCell(l)}</div><div class="small" style="margin-top:6px;">Nothing processed on this line yet.</div>`}
-        </div>`;
+        // Each check is a locked delivery; the input asks only for what was sent but not yet counted.
+        const ds = l.deliveries || [], rem = l.remaining != null ? Number(l.remaining) : Math.max(0, l.issued - (l.received || 0));
+        const good = (Number(l.received) || 0) - (Number(l.qa_damaged_qty) || 0);
+        let body;
+        if (rem > 0) body = (ds.length ? `<div class="small cm-next">Delivery ${ds.length + 1} — still to come</div>` : '') + mrLineRow(itemCell(l), rem, l.qty, l.unit, null, null, '', null);
+        else if (!l.issued) body = `<div class="mr-item">${itemCell(l)}</div><div class="small" style="margin-top:4px;">Nothing sent on this line yet.</div>`;
+        else if (good >= l.qty) body = `<div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div class="mr-item">${itemCell(l)}</div><span class="badge green">✓ Complete — ${good} of ${l.qty} ${escapeHtml(l.unit || '')} good</span></div>`;
+        else body = `<div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div class="mr-item">${itemCell(l)}</div><span class="badge blue">Everything sent so far is checked — ${l.qty - good} ${escapeHtml(l.unit || '')} still to be sent</span></div>`;
+        return `<div class="mr-line" data-mr="${m.id}" data-line="${l.id}" data-issued="${rem}" data-expected="${rem}">${body}${cmHistoryHtml(l, 'mr')}</div>`;
       }).join('')}
       <div class="mr-foot">
         <button class="btn outline sm" onclick="mrAllArrived('${m.id}')">Everything processed arrived OK</button>
         <input type="text" id="mrNote_${m.id}" placeholder="Overall note (optional)" style="flex:1;min-width:160px;">
-        <button class="btn primary sm" onclick="submitMRReceive('${m.id}')">Confirm received</button></div>
+        <button class="btn primary sm" onclick="submitMRReceive('${m.id}')">Confirm this delivery</button></div>
     </div>`; }).join('');
 }
 // One compact receiving row (MRF and client lines): item · Expected · Received · status · Wrong item · note.
@@ -521,7 +526,7 @@ function mrLineRow(itemHtml, expected, ordered, unit, received, cond, note, phot
   const hasExp = expected !== null && expected !== undefined && expected !== '';
   return `<div class="mr-row">
     <div class="mr-item">${itemHtml}</div>
-    <div class="mr-expect" title="What should have arrived">Expected <b>${hasExp ? expected : '—'}</b> ${escapeHtml(unit || '')}${hasExp && ordered !== undefined && ordered !== null && Number(ordered) !== Number(expected) ? '<span class="mr-expect-s">of ' + ordered + ' ordered</span>' : ''}</div>
+    <div class="mr-expect" title="What should have arrived">Expected <b>${hasExp ? expected : '—'}</b> ${escapeHtml(unit || '')}${hasExp && ordered !== undefined && ordered !== null && Number(ordered) !== Number(expected) ? '<span class="mr-expect-s">of ' + ordered + ' in total</span>' : ''}</div>
     <label class="mr-recv">Received <input type="number" min="0" ${hasExp ? 'max="' + expected + '"' : ''} step="any" class="mrQty" value="${cond ? (received ?? '') : ''}" placeholder="0" oninput="mrQtyChanged(this)"></label>
     <span class="mr-status">${mrStatusPill(cond, expected, received)}</span>
     <label class="mr-wrong"><input type="checkbox" class="mrWrong" ${cond === 'wrong_item' ? 'checked' : ''} onchange="mrQtyChanged(this)"> Wrong item</label>
@@ -567,7 +572,9 @@ async function submitMRReceive(mrId) {
   const rows = [...document.querySelectorAll('.mr-line[data-mr="' + mrId + '"]')].filter((r) => r.querySelector('.mrQty'));
   const lines = [];
   for (const row of rows) {
-    const qEl = row.querySelector('.mrQty'), qty = qEl.value === '' ? 0 : Number(qEl.value);
+    const qEl = row.querySelector('.mrQty');
+    if (qEl.value === '' && !(row.querySelector('.mrWrong') || {}).checked) continue;   // nothing entered for this line this time
+    const qty = qEl.value === '' ? 0 : Number(qEl.value);
     const cond = row.dataset.cond || '';
     const item = row.querySelector('strong').textContent;
     if (!(qty >= 0)) return toast('Enter how many arrived for ' + item + '.', 'error');
@@ -588,6 +595,8 @@ async function submitMRReceive(mrId) {
     }
     lines.push(line);
   }
+  if (!lines.length) return toast('Enter what arrived for at least one item.', 'error');
+  if (!confirm('Save this delivery? Once saved it is locked and kept on record; anything not yet here stays open for the next delivery.')) return;
   try { const r = await Data.receiveMR(mrId, lines, (document.getElementById('mrNote_' + mrId) || {}).value);
     const extra = [r.short ? r.short + ' short' : '', r.damaged ? r.damaged + ' damaged' : ''].filter(Boolean).join(', ');
     toast('Receipt confirmed — ' + String(r.status).replace(/_/g, ' ') + (extra ? ' (' + extra + ')' : '') + '.', 'success'); render(); }

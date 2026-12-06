@@ -21,19 +21,28 @@ const IN_COND = { ok: ['green', 'OK'], short: ['amber', 'Short'], damaged: ['red
 function inCondPill(c) { if (!c) return '<span class="badge gray">Not checked</span>'; const x = IN_COND[c] || ['gray', c]; return '<span class="badge ' + x[0] + '">' + x[1] + '</span>'; }
 
 /* ---- client-supplied materials ---- */
-// One line's earlier deliveries — locked, kept for tracking (Rommel 2026-12-06).
-function cmHistoryHtml(l) {
+// A line's earlier deliveries — locked, kept for tracking (Rommel 2026-12-06). kind: 'client' | 'mr'.
+// A supervisor (and up) can void a wrong entry with a reason; it stays visible, struck through.
+function cmHistoryHtml(l, kind) {
   const ds = l.deliveries || [];
   if (!ds.length) return '';
-  const qa = (d) => d.qa_result ? (d.qa_result === 'damaged' ? '<span class="badge red">QA: ' + (d.qa_damaged_qty || 0) + ' with quality problem</span>' : '<span class="badge green">QA passed</span>') : '';
-  return `<table class="cm-hist"><tbody>${ds.map((d) => `<tr>
-      <td class="cm-hist-n">🔒 Delivery ${d.delivery_no}</td><td>${fmtDate(d.checked_at)}</td>
+  const canVoid = pmesCan('supervisor');
+  const qa = (d) => d.voided_at ? '' : d.qa_result ? (d.qa_result === 'damaged' ? '<span class="badge red">QA: ' + (d.qa_damaged_qty || 0) + ' with quality problem</span>' : '<span class="badge green">QA passed</span>') : '';
+  return `<table class="cm-hist"><tbody>${ds.map((d) => `<tr class="${d.voided_at ? 'cm-void' : ''}">
+      <td class="cm-hist-n">${d.voided_at ? '✕' : '🔒'} Delivery ${d.delivery_no}</td><td>${fmtDate(d.checked_at)}</td>
       <td><b>${d.qty}</b> ${escapeHtml(l.unit || '')}${d.remaining_before != null ? ' <span class="small">of ' + d.remaining_before + ' expected</span>' : ''}</td>
-      <td>${inCondPill(d.condition)} ${qa(d)}</td>
-      <td class="small">${escapeHtml(d.note || '')}${d.qa_note ? ' · QA: ' + escapeHtml(d.qa_note) : ''}</td>
-      <td class="small">${escapeHtml(d.checked_by || '')}${d.photo ? ` <button class="btn outline sm" onclick="viewReceiptPhoto('${encodeURIComponent(d.photo)}')">Photo</button>` : ''}</td></tr>`).join('')}
-    ${l.qa_result ? `<tr><td colspan="6" class="small">Latest QA on this line: ${l.qa_result === 'damaged' ? (l.qa_damaged_qty || 0) + ' with quality problem — ' + escapeHtml(l.qa_note || '') : 'passed'}</td></tr>` : ''}
+      <td>${d.voided_at ? '<span class="badge gray">Voided</span>' : inCondPill(d.condition) + ' ' + qa(d)}</td>
+      <td class="small">${d.voided_at ? '<b>Voided by ' + escapeHtml(d.voided_by || '') + ', ' + fmtDate(d.voided_at) + ':</b> ' + escapeHtml(d.void_reason || '') + '<br>' : ''}${escapeHtml(d.note || '')}${d.qa_note ? ' · QA: ' + escapeHtml(d.qa_note) : ''}</td>
+      <td class="small" style="white-space:nowrap;">${escapeHtml(d.checked_by || '')}${d.photo ? ` <button class="btn outline sm" onclick="viewReceiptPhoto('${encodeURIComponent(d.photo)}')">Photo</button>` : ''}${canVoid && !d.voided_at ? ` <button class="btn outline sm" onclick="receivingVoid('${kind}','${d.id}',${d.delivery_no})">Void…</button>` : ''}</td></tr>`).join('')}
+    ${l.qa_result ? `<tr><td colspan="6" class="small">Latest QA on this line: ${l.qa_result === 'damaged' ? 'quality problem — ' + escapeHtml(l.qa_note || '') : 'passed'}</td></tr>` : ''}
   </tbody></table>`;
+}
+async function receivingVoid(kind, id, no) {
+  const reason = prompt('Void delivery ' + no + '? It stays in the history, marked voided, and is left out of the totals.\n\nReason (required):');
+  if (reason === null) return;
+  if (!reason.trim()) return toast('A reason is required to void a delivery.', 'error');
+  try { await InboundData.rpc('pmes_receiving_void', { p_kind: kind, p_delivery: id, p_reason: reason.trim() }); toast('Delivery ' + no + ' voided.', 'success'); render(); }
+  catch (e) { toast(e.message, 'error'); }
 }
 function cmLineDone(l) { return l.remaining != null && Number(l.remaining) <= 0; }
 
@@ -54,7 +63,7 @@ function renderClientMatBlock(jobId, lines) {
       const body = cmLineDone(l) || !can ? (cmLineDone(l) ? doneRow(l) : `<div class="mr-item">${title(l)}</div><div class="small">${ds.length ? 'Still to come: ' + (l.remaining ?? '—') + ' ' + escapeHtml(l.unit || '') : 'Not checked yet'}</div>`)
         : (ds.length ? `<div class="small cm-next">Delivery ${next} — still to come</div>` : '')
           + mrLineRow(title(l), l.remaining != null ? l.remaining : l.qty_expected, ds.length ? l.qty_expected : null, l.unit, null, null, '', null);
-      return `<div class="mr-line cm-line" data-job="${jobId}" data-line="${l.id}" data-expected="${l.remaining ?? l.qty_expected ?? ''}">${body}${cmHistoryHtml(l)}</div>`;
+      return `<div class="mr-line cm-line" data-job="${jobId}" data-line="${l.id}" data-expected="${l.remaining ?? l.qty_expected ?? ''}">${body}${cmHistoryHtml(l, 'client')}</div>`;
     }).join('')}
     ${can && anyOpen ? `<div style="display:flex;justify-content:flex-end;margin-top:10px;"><button class="btn primary sm" onclick="clientMatSubmit('${jobId}')">Confirm this delivery</button></div>` : ''}</div>`;
 }

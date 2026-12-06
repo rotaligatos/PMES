@@ -10,3 +10,6 @@
 -- append-only delivery log (pmes_client_mat_deliveries). pmes_client_mat_receive adds a delivery for what remains
 -- (refuses a complete line); QA on earlier deliveries moves into their history; pmes_client_mat_lines(job) returns
 -- lines + deliveries + remaining; pmes_ack_sign puts only unslipped deliveries on a slip. Existing checks = delivery 1.
+-- 2026-12-06 migration pmes_receiving_delivery_log_mr_and_void: warehouse / purchase receiving is a delivery log too
+-- (pmes_mr_deliveries; remaining = issued − counted); QA damage stays cumulative on the line (qa_damaged_qty);
+-- pmes_receiving_void(kind, delivery, reason) — supervisor+, reason required, kept visible, left out of totals.
