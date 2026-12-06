@@ -239,11 +239,10 @@ function ackFormHtml(o) {
   const e = escapeHtml, logo = new URL('icons/labels/co-mssi.png', location.href).href, lines = o.lines || [];
   const rows = lines.map((l) => {
     const got = l.received != null && l.condition ? l.received : '';
-    const extra = [l.expected != null && l.expected !== '' ? 'expected ' + l.expected : '', l.condition && l.condition !== 'ok' ? String(l.condition).replace('_', ' ') + (l.note ? ': ' + l.note : '') : '']
-      .filter(Boolean).join(' · ');
-    return `<tr><td class="c">${e(String(got))}</td><td class="c">${e(l.unit || '')}</td><td></td><td></td><td>${e(l.item)}${extra ? ' <i>(' + e(extra) + ')</i>' : ''}</td></tr>`;
+    const extra = l.condition && l.condition !== 'ok' ? String(l.condition).replace('_', ' ') + (l.note ? ': ' + l.note : '') : '';
+    return `<tr><td class="c">${e(l.expected != null ? String(l.expected) : '')}</td><td class="c"><b>${e(String(got))}</b></td><td class="c">${e(l.unit || '')}</td><td></td><td></td><td>${e(l.item)}${extra ? ' <i>(' + e(extra) + ')</i>' : ''}</td></tr>`;
   }).join('');
-  const blanks = Array.from({ length: Math.max(3, 12 - lines.length) }, () => '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>').join('');
+  const blanks = Array.from({ length: Math.max(3, 12 - lines.length) }, () => '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${e(o.no || 'Client Material Receiving Slip')}</title>
     <style>body{font:12px Arial,sans-serif;color:#000;margin:24px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:5px 7px}.c{text-align:center}
     h1{font-size:18px;margin:0;text-align:center}.sub{text-align:center;font-size:13px;margin-top:2px}.no{border:none}.ln{border:none;border-bottom:1px solid #000}
@@ -254,7 +253,7 @@ function ackFormHtml(o) {
     <p style="text-align:center;font-weight:bold;margin:10px 0">88 Jenny's Avenue, Maybunga Pasig City</p>
     <table><tr><td class="no"><b>CLIENT:</b></td><td class="ln">${e(o.client || '')}${o.project ? ' — ' + e(o.project) : ''}</td><td class="no" style="text-align:right"><b>CONTROL NO:</b></td><td class="ln" style="font-size:16px"><b>${e(o.no || '')}</b></td></tr>
       <tr><td class="no"><b>DATE:</b></td><td class="ln">${e(o.date || '')}</td><td class="no" style="text-align:right"><b>JOB / QT:</b></td><td class="ln">${e(o.jobCode || '')} &middot; ${e(o.serial || '')}</td></tr></table>
-    <table style="margin-top:10px"><thead><tr><th style="width:80px">QUANTITY</th><th style="width:70px">UNIT</th><th style="width:70px">WIDTH</th><th style="width:70px">LENGTH</th><th>PARTICULARS</th></tr></thead><tbody>${rows}${blanks}</tbody></table>
+    <table style="margin-top:10px"><thead><tr><th style="width:80px">REQUIRED</th><th style="width:80px">RECEIVED</th><th style="width:70px">UNIT</th><th style="width:70px">WIDTH</th><th style="width:70px">LENGTH</th><th>PARTICULARS</th></tr></thead><tbody>${rows}${blanks}</tbody></table>
     <table class="sig"><tr><td style="width:45%"><b>RECEIVED FROM:</b><div style="height:60px">${o.sig ? `<img src="${o.sig}" style="height:60px">` : ''}</div><div class="l">${e(o.signedName || '')}&nbsp;</div></td><td></td>
       <td style="width:40%"><b>RECEIVED BY:</b><div style="height:60px"></div><div class="l">${e(o.receivedBy || '')}&nbsp;</div></td></tr></table>
     <p style="margin-top:16px"><button onclick="print()">Print</button></p></body></html>`;
