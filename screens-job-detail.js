@@ -501,8 +501,10 @@ function renderMRBlocks(mrs) {
           ${(l.deliveries || []).length ? '<tr><td colspan="6" style="padding-top:0;">' + cmHistoryHtml(l, 'mr') + '</td></tr>' : ''}`).join('')}
         </tbody></table></div>`;
     }
+    const remOf = (l) => l.remaining != null ? Number(l.remaining) : Math.max(0, l.issued - (l.received || 0));
+    const anyRem = lines.some((l) => remOf(l) > 0);
     return `<div class="mr-block">${head}
-      <p class="small" style="margin-top:8px;">Type how many of the <strong>right item</strong> arrived — it shows OK or Short by itself. Tick <strong>Wrong item</strong> only if something else came (say what, take a photo). QA checks quality afterwards.</p>
+      <p class="small" style="margin-top:8px;${anyRem ? '' : 'display:none;'}">Type how many of the <strong>right item</strong> arrived — it shows OK or Short by itself. Tick <strong>Wrong item</strong> only if something else came (say what, take a photo). QA checks quality afterwards.</p>
       ${lines.map((l) => {
         // Each check is a locked delivery; the input asks only for what was sent but not yet counted.
         const ds = l.deliveries || [], rem = l.remaining != null ? Number(l.remaining) : Math.max(0, l.issued - (l.received || 0));
@@ -514,10 +516,11 @@ function renderMRBlocks(mrs) {
         else body = `<div class="flex-between" style="gap:8px;flex-wrap:wrap;"><div class="mr-item">${itemCell(l)}</div><span class="badge blue">Everything sent so far is checked — ${l.qty - good} ${escapeHtml(l.unit || '')} still to be sent</span></div>`;
         return `<div class="mr-line" data-mr="${m.id}" data-line="${l.id}" data-issued="${rem}" data-expected="${rem}">${body}${cmHistoryHtml(l, 'mr')}</div>`;
       }).join('')}
-      <div class="mr-foot">
-        <button class="btn outline sm" onclick="mrAllArrived('${m.id}')">Everything processed arrived OK</button>
-        <input type="text" id="mrNote_${m.id}" placeholder="Overall note (optional)" style="flex:1;min-width:160px;">
-        <button class="btn primary sm" onclick="submitMRReceive('${m.id}')">Confirm this delivery</button></div>
+      ${anyRem ? `<div class="mr-foot">
+        <button class="btn outline sm" onclick="mrAllArrived('${m.id}')">Everything sent arrived OK</button>
+        <input type="text" id="mrNote_${m.id}" placeholder="Note for this whole delivery, e.g. truck plate, delivery receipt no. (optional)" style="flex:1;min-width:160px;">
+        <button class="btn primary sm" onclick="submitMRReceive('${m.id}')">Confirm this delivery</button></div>`
+        : '<div class="callout info" style="margin-top:8px;">Nothing to check right now — everything the warehouse has sent is checked. This opens again when the warehouse sends the rest.</div>'}
     </div>`; }).join('');
 }
 // One compact receiving row (MRF and client lines): item · Expected · Received · status · Wrong item · note.
