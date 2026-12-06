@@ -20,7 +20,7 @@ async function renderReceiving(main) {
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <input type="search" id="rcvQ" placeholder="🔍 Search JO, QT, client, project, MRF…" value="${escapeHtml(State.rcvQ || '')}" style="width:280px;max-width:100%;height:38px;min-height:38px;">
         <label class="small" style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="rcvAll" ${showAll ? 'checked' : ''}> Show finished jobs too</label>
-        ${State.realMe && State.realMe.role === 'admin' ? '<button class="btn outline sm" onclick="rcvDemoReset()" title="Recreate the two demo jobs (DEMO-RCV-01, DEMO-RCV-02) to try Receiving again">↺ Reset demo jobs</button>' : ''}
+        ${State.realMe && State.realMe.role === 'admin' ? '<button class="btn outline sm" onclick="rcvDemoReset()" title="Recreate the two demo jobs (JO-…-DEMO1, JO-…-DEMO2) to try Receiving again">↺ Reset demo jobs</button>' : ''}
         <select id="rcvCo" style="width:auto;min-width:140px;"><option value="">All companies</option><option value="MSSI">MSSI</option><option value="WCLI">WCLI</option><option value="CWLI">CWLI</option></select>
       </div>
     </div>
@@ -151,7 +151,7 @@ function rcvDetail(j) {
 
 // Admins: recreate the demo jobs (test quotations QT-XDEMO-…, hidden from non-admins).
 async function rcvDemoReset() {
-  if (!confirm('Delete and recreate the demo jobs DEMO-RCV-01 and DEMO-RCV-02? Anything you received on them is cleared.')) return;
+  if (!confirm('Delete and recreate the two demo jobs (JO-…-DEMO1 and JO-…-DEMO2)? Anything you received on them is cleared.')) return;
   const { data, error } = await _pmesRpcAsAdmin('pmes_demo_receiving_reset');   // as the admin, even while testing
   if (error) return toast(error.message, 'error');
   toast(data || 'Demo jobs ready.', 'success'); render();

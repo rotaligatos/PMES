@@ -2,3 +2,4 @@
 -- pmes_viewing_as(): non-GET requests honoured only when the target is a test account (…@pmes-test.local).
 -- app_sees_test(): while viewing as a test account, test / demo jobs (QT-X…) are visible.
 -- pmes_demo_receiving_reset(): admin-only; recreates DEMO-RCV-01 / DEMO-RCV-02 (migration pmes_demo_receiving_reset).
+-- 2026-12-06 migration pmes_demo_receiving_realistic: demo reset now makes JO-YYMMDD-DEMO1/2 (QT-XDEMO-0000n) with one warehouse MRF (MR-YYMMDD-WD01: complete, staggered and not-yet-issued lines) and one purchase MRF (MR-YYMMDD-PD01); pmes_materials_inbox falls back to mother_jo client/project.
