@@ -143,7 +143,8 @@
   function pack3OnBoards(pieces, boards, kerf, allowRotate, extraW, extraH, order, dir) {
     const T = dir === 'W';
     const tr = (d) => ({ x: d.y, y: d.x, w: d.h, h: d.w, type: d.type });
-    const items = pieces.slice().sort(ORDERS[order] || ORDERS.width);
+    // order: a name in ORDERS, or an explicit sequence of the pieces (the restarts in packBest).
+    const items = Array.isArray(order) ? order : pieces.slice().sort(ORDERS[order] || ORDERS.width);
     const bs = boards.map((b) => ({ no: b.no, ow: b.w, oh: b.h, odef: b.defects || [], w: T ? b.h : b.w, h: T ? b.w : b.h,
       defects: (b.defects || []).map((d) => (T ? tr(d) : d)), extra: false, widthUsed: 0, strips: [], layout: [] }));
     const EW = T ? extraH : extraW, EH = T ? extraW : extraH;
@@ -212,6 +213,19 @@
   // Same rule as Modcraft's guillotinePackBoards: try every order (and no rotation when rotation
   // is allowed), keep the best — fewest pieces left off, fewest extra boards, fewest real boards,
   // then the waste gathered on as few boards as possible. Never worse than the single pass.
+  // Same restarts as Modcraft's _gpackShuffles (2026-12-14): the usual orders with neighbours
+  // swapped, from a FIXED seed, so the same job always gives the same plan. Keep in step.
+  function shuffles(pieces, div, tries) {
+    const n = pieces.length; if (n < 3) return { count: 0, at: () => null };
+    if (tries == null) tries = Math.max(20, Math.min(1500, Math.floor(15000 / n)));
+    let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const keys = Object.keys(ORDERS), sw = Math.max(2, Math.round(n / (div || 6)));
+    return { count: tries, at: (t) => {
+      const arr = pieces.slice().sort(ORDERS[keys[t % keys.length]]);
+      for (let k = 0; k < sw; k++) { const i = Math.floor(rnd() * n), j = Math.min(n - 1, i + 1 + Math.floor(rnd() * 4)); const x = arr[i]; arr[i] = arr[j]; arr[j] = x; }
+      return arr;
+    } };
+  }
   function packBest(pieces, boards, kerf, allowRotate, extraW, extraH) {
     let best = packOnBoards(pieces, boards, kerf, allowRotate, extraW, extraH, 'width');
     best.strategy = 'width' + (allowRotate ? ' + rotate' : '');
@@ -233,6 +247,20 @@
         if (better(r3, best)) { r3.strategy = '3-stage ' + (dir === 'W' ? 'across' : 'along') + ' · ' + ord + (rot ? ' + rotate' : ''); best = r3; }
       });
     }));
+    // Restarts while more boards are used than the pieces' area needs (clean board size).
+    const area = pieces.reduce((n, p) => n + (p.length || 0) * (p.width || 0), 0);
+    const floor = Math.ceil(area / ((extraW || 1) * (extraH || 1)) - 1e-9);
+    const usedN = (r) => r.realUsed + r.extraNeeded;
+    [6, 3].forEach((div) => {
+      const sh = shuffles(pieces, div);
+      for (let t = 0; t < sh.count && usedN(best) > floor; t++) {
+        const arr = sh.at(t);
+        ['L', 'W'].forEach((dir) => {
+          const r = pack3OnBoards(pieces, boards, kerf, allowRotate, extraW, extraH, arr, dir);
+          if (better(r, best)) { r.strategy = '3-stage ' + (dir === 'W' ? 'across' : 'along') + ' · restart ' + div + '/' + (t + 1) + (allowRotate ? ' + rotate' : ''); best = r; }
+        });
+      }
+    });
     return best;
   }
 
