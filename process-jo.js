@@ -294,6 +294,9 @@ async function printProcessJO(jobId, stageCode) {
 
   const e = _pjoE, sp = (c) => c.spec || {};
   // Called as size(L, W); prints W × L (Rommel, 2026-10-26: operators read width first).
+  // HPL pieces: the short build name (board colour + HPL) instead of the HPL colour alone.
+  const hplNm = {}; ((mjo && mjo.parts) || []).forEach((p) => { if (p.hplName) hplNm[p.p] = p.hplName; });
+  const matOf = (c) => hplNm[sp(c).part] || sp(c).material || '';
   const size = (a, b) => (a && b ? b + ' × ' + a : '—');
   const cutting = stageCode === 'CUT' || stageCode === 'SCUT';
   const edge = stageCode === 'EBA' || stageCode === 'EBB' || stageCode === 'MEB';
@@ -312,20 +315,20 @@ async function printProcessJO(jobId, stageCode) {
   const cols = [['#', (c) => '<b>' + (rowNo.get(c.id) || '') + '</b>'], ['Scan code', (c) => '<span class="mono">' + e(c.scan_code || c.full_barcode_id) + '</span>'],
                 ['Part', (c) => '<b>' + e(sp(c).part || c.part_code) + '</b>'],
                 ['Name', (c) => e(sp(c).name || c.component_code)]];
-  if (cutting) cols.push(['Material', (c) => e(sp(c).material || '')], ['Th', (c) => e(sp(c).thickness || '')],
+  if (cutting) cols.push(['Material', (c) => e(matOf(c))], ['Th', (c) => e(sp(c).thickness || '')],
     ['Cut W × L', (c) => '<b>' + size(sp(c).cutL, sp(c).cutW) + '</b>'],
     ['Grain', (c) => e(sp(c).grain || '')], ['Special', (c) => '<b>' + e(sp(c).special || '') + '</b>']);
   else if (edge) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'],
     ['Edges', (c) => '<b>' + e(pjoEbtLS(sp(c))) + '</b>'], ['Tape', (c) => e(sp(c).tape || '') + (sp(c).tapeMm ? ' (' + sp(c).tapeMm + 'mm)' : '')]);
   else if (groove) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'],
-    ['Material', (c) => e(sp(c).material || '')], ['Grooving', (c) => '<b>' + e(sp(c).grooving || '') + '</b>'],
+    ['Material', (c) => e(matOf(c))], ['Grooving', (c) => '<b>' + e(sp(c).grooving || '') + '</b>'],
     ['Grain', (c) => e(sp(c).grain || '')]);
   else if (svcStage) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'],
-    ['Material', (c) => e(sp(c).material || '')], ['Th', (c) => e(sp(c).thickness || '')],
+    ['Material', (c) => e(matOf(c))], ['Th', (c) => e(sp(c).thickness || '')],
     ['Work', (c) => '<b>' + e(svcText(c) || (stageCode === 'GLU' ? 'glue to its panel' : '')) + '</b>'], ['Grain', (c) => e(sp(c).grain || '')]);
-  else if (hpl) cols.push(['Material', (c) => e(sp(c).material || '')], ['Size', (c) => size(sp(c).cutL || sp(c).L, sp(c).cutW || sp(c).W)],
+  else if (hpl) cols.push(['Material', (c) => e(matOf(c))], ['Size', (c) => size(sp(c).cutL || sp(c).L, sp(c).cutW || sp(c).W)],
     ['Order', (c) => e(sp(c).hplOrder === 'laminate_first' ? 'whole board, before cutting' : 'after cutting')]);
-  else cols.push(['Finished W × L', (c) => size(sp(c).L, sp(c).W)], ['Material', (c) => e(sp(c).material || '')]);
+  else cols.push(['Finished W × L', (c) => size(sp(c).L, sp(c).W)], ['Material', (c) => e(matOf(c))]);
   // The client's notes and the groove position (e.g. 'groove: 1W … not at ebt side') travel with each piece.
   if (list.some((c) => sp(c).remark)) cols.push(['Remarks', (c) => '<span style="font-size:9.5px">' + e(sp(c).remark || '') + '</span>']);
   // One tick box per working day — a piece is ticked on the day it was actually done.
