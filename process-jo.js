@@ -220,7 +220,7 @@ function _pjoHplBoards(mjo, parts) {
   const byOrder = { laminate_first: 0, cut_first: 0 };
   parts.forEach((p) => { if (byOrder[p.hplOrder] != null) byOrder[p.hplOrder] += +p.qty || 1; });
   return '<table class="t"><tr><th>Board</th><th>Boards</th><th>Faces</th><th>HPL sheets</th></tr>'
-    + rows.map((b) => `<tr><td>${_pjoE([b.material, b.color, b.thickness ? b.thickness + 'mm' : ''].filter(Boolean).join(' '))}</td><td>${_pjoE(b.boardsNeeded)}</td><td>${_pjoE(b.faces || '?')}</td><td>${(+b.boardsNeeded || 0) * (b.faces === 2 ? 2 : 1)}</td></tr>`).join('')
+    + rows.map((b) => `<tr><td>${_pjoE([b.material, b.color, b.thickness ? b.thickness + 'mm' : ''].filter(Boolean).join(' '))}</td><td>${_pjoE(b.boardsNeeded)}</td><td>${_pjoE(b.faces || '?')}</td><td>${(+b.boardsNeeded || 0) * (b.faces === 2 ? 2 : 1)}${(b.hplColors || []).map((x, i) => '<br><b>Side ' + 'AB'.charAt(i) + ':</b> ' + (+b.boardsNeeded || 0) + ' × ' + _pjoE(x)).join('')}</td></tr>`).join('')
     + '</table>'
     + `<p class="muted">Whole boards laminated before cutting: ${byOrder.laminate_first} pcs · cut pieces laminated after cutting: ${byOrder.cut_first} pcs.</p>`;
 }

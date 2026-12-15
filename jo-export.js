@@ -20,7 +20,7 @@ function _joxHplRows(jo) {
     return [[b.material, b.color].filter(Boolean).join(' ') + (b.thickness ? ' ' + b.thickness + 'mm' : ''),
       lamFirst ? 'Whole boards first, then cut' : 'Cut first, then by hand', boards, pieces, Math.round(area * 100) / 100,
       faces || '', faces ? boards * faces : '', lamFirst ? 'HPL > CURE, then CUT' : 'CUT, then MHPL',
-      parts.map((p) => p.p + (+p.qty > 1 ? ' x' + p.qty : '')).join(', ')];
+      parts.map((p) => p.p + (+p.qty > 1 ? ' x' + p.qty : '')).join(', '), (b.hplColors || []).map((x) => boards + ' x ' + x).join(' / ')];
   });
 }
 
@@ -46,7 +46,7 @@ function joExportRows(job, stages, components) {
   const svc = [['Item', 'Quantity', 'Unit']];
   (sv.edgebandingByTape || []).forEach((t) => svc.push(['Edge tape — ' + t.tape, r(t.lm), 'lm']));
   (sv.extraServicesByName || []).forEach((s) => svc.push([s.service, s.qty, s.unit || '']));
-  const hpl = [['Board build', 'Method', 'Boards', 'Pieces', 'Area (m²)', 'Faces', 'HPL sheets', 'Process', 'Parts']].concat(_joxHplRows(jo));
+  const hpl = [['Board build', 'Method', 'Boards', 'Pieces', 'Area (m²)', 'Faces', 'HPL sheets', 'Process', 'Parts', 'Side A / Side B']].concat(_joxHplRows(jo));
   // One sheet per process: the pieces that go through it (the process JO).
   const procs = (stages || []).map((s) => {
     const st = (State.stageTypes || []).find((t) => t.code === s.stage_code);
