@@ -251,6 +251,26 @@
     const area = pieces.reduce((n, p) => n + (p.length || 0) * (p.width || 0), 0);
     const floor = Math.ceil(area / ((extraW || 1) * (extraH || 1)) - 1e-9);
     const usedN = (r) => r.realUsed + r.extraNeeded;
+    // Turned first (same as Modcraft, 2026-12-15): all free pieces turned, then one size at a time.
+    if (allowRotate && usedN(best) > floor) {
+      const free = (p) => p.grain !== 'length' && p.grain !== 'width' && p.length !== p.width;
+      const sizes = [...new Set(pieces.filter(free).map((p) => p.length + 'x' + p.width))];
+      (sizes.length ? [null] : []).concat(sizes.length > 1 ? sizes.slice(0, 12) : []).forEach((sz) => {
+        if (usedN(best) <= floor) return;
+        const tr = {};
+        const tp = pieces.map((p) => {
+          if (!free(p) || (sz && p.length + 'x' + p.width !== sz)) return p;
+          tr[(p.ref == null ? '' : p.ref) + '|' + p.width + 'x' + p.length] = 1;
+          return Object.assign({}, p, { length: p.width, width: p.length });
+        });
+        Object.keys(ORDERS).forEach((ord) => ['L', 'W'].forEach((dir) => {
+          const r = pack3OnBoards(tp, boards, kerf, false, extraW, extraH, ord, dir);
+          if (!better(r, best)) return;
+          r.boards.forEach((b) => b.layout.forEach((q) => { if (tr[(q.ref == null ? '' : q.ref) + '|' + q.h + 'x' + q.w]) q.rotated = true; }));
+          r.strategy = '3-stage ' + (dir === 'W' ? 'across' : 'along') + ' · ' + ord + ' · turned first'; best = r;
+        }));
+      });
+    }
     [6, 3].forEach((div) => {
       const sh = shuffles(pieces, div);
       for (let t = 0; t < sh.count && usedN(best) > floor; t++) {
