@@ -321,7 +321,7 @@ async function printProcessJO(jobId, stageCode) {
   else if (edge) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'],
     ['Edges', (c) => '<b>' + e(pjoEbtLS(sp(c))) + '</b>'],
     // Only some edges by hand (Modcraft, 2026-12-16): the sheet names them; no side = all of Edges.
-    ...(stageCode === 'MEB' ? [['By hand', (c) => '<b>' + e(((Array.isArray(sp(c).services) ? sp(c).services : []).find((x) => new RegExp('manual *edge', 'i').test(x.service || '') && x.side) || {}).side || 'all') + '</b>']] : []),
+    ...(stageCode === 'MEB' ? [['By hand', (c) => '<b>' + e((Array.isArray(sp(c).services) ? sp(c).services : []).filter((x) => new RegExp('manual *edge', 'i').test(x.service || '') && x.side).map((x) => x.side).join(' + ') || 'all') + '</b>']] : []),
     ['Tape', (c) => e(sp(c).tape || '') + (sp(c).tapeMm ? ' (' + sp(c).tapeMm + 'mm)' : '')]);
   else if (groove) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'],
     ['Material', (c) => e(matOf(c))], ['Grooving', (c) => '<b>' + e(sp(c).grooving || '') + '</b>'],
