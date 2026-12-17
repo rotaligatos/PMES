@@ -110,6 +110,8 @@ ok(job[1].assumedClean && job[1].extraNeeded === 0 && job[1].realUsed === 1, 'MD
   const r3 = O.fitRemakes([{ label3: 'X', boardW: 1220, boardH: 2440, kerf: 3, boards: [{ no: 1, layout: [{ x: 0, y: 0, w: 600, h: 2440 }], defects: [{ x: 700, y: 0, w: 100, h: 2440 }] }] }],
     [{ id: 'c3', label3: 'X', L: 2000, W: 500, grain: 'length' }]);
   ok(r3.placed.length === 0, 'a defect splitting the offcut is never cut into');
+  const gw = O.packBest([{ length: 900, width: 400, grain: 'width', ref: 0 }], [], 3, true, 1220, 2440).boards[0].layout[0];
+  ok(gw.w === 900 && gw.h === 400 && gw.rotated, 'grain along the width: the piece lies turned');
   const r4 = O.fitRemakes(groups, [{ id: 'c4', label3: 'PB white 18mm', L: 500, W: 1000, grain: 'none' }]);
   ok(r4.placed.length === 1 && r4.placed[0].w <= 617, 'plain board: remake turned to fit');
 }

@@ -226,7 +226,20 @@
       return arr;
     } };
   }
+  // Grain along the WIDTH: a board's grain runs along its long side, so the piece lies turned. Handed to
+  // the packer turned and fixed, read back as rotated. Same as Modcraft's _gpackGrainW (2026-12-17).
   function packBest(pieces, boards, kerf, allowRotate, extraW, extraH) {
+    const tr = {}; let any = false;
+    const ps = (pieces || []).map((p) => {
+      if (p.grain !== 'width' || p.length === p.width) return p;
+      any = true; tr[(p.ref == null ? '' : p.ref) + '|' + p.width + 'x' + p.length] = 1;
+      return Object.assign({}, p, { length: p.width, width: p.length, grain: 'length' });
+    });
+    const r = packBestCore(ps, boards, kerf, allowRotate, extraW, extraH);
+    if (any) r.boards.forEach((b) => b.layout.forEach((q) => { if (tr[(q.ref == null ? '' : q.ref) + '|' + q.h + 'x' + q.w]) q.rotated = true; }));
+    return r;
+  }
+  function packBestCore(pieces, boards, kerf, allowRotate, extraW, extraH) {
     let best = packOnBoards(pieces, boards, kerf, allowRotate, extraW, extraH, 'width');
     best.strategy = 'width' + (allowRotate ? ' + rotate' : '');
     if (!pieces || pieces.length < 2) return best;
@@ -356,14 +369,14 @@
     return out.filter((o) => o.w > 0 && o.h > 0);
   }
   // groups: [{ label3, boardW, boardH, kerf, allowRotate, boards:[{ no, layout:[{x,y,w,h,...}], defects:[...] }] }]
-  // remakes: [{ id, label3, boardNo, L, W, grain, part }]  (L along the board length when grain is locked)
+  // remakes: [{ id, label3, boardNo, L, W, grain, part }]  (L along the board length when the grain is along L, W when it is along W)
   function fitRemakes(groups, remakes) {
     const out = JSON.parse(JSON.stringify(groups)), placed = [], unplaced = [];
     remakes.slice().sort((a, b) => (b.L * b.W) - (a.L * a.W)).forEach((rm) => {
       const g = out.find((x) => x.label3 === rm.label3);
       if (!g) { unplaced.push(Object.assign({ why: 'no board of this material in the plan' }, rm)); return; }
       const k = +g.kerf || 0, locked = rm.grain === 'length' || rm.grain === 'width';
-      const shapes = locked ? [[rm.W, rm.L]] : [[rm.W, rm.L], [rm.L, rm.W]];   // [w across the board, h along it]
+      const shapes = rm.grain === 'width' ? [[rm.L, rm.W]] : locked ? [[rm.W, rm.L]] : [[rm.W, rm.L], [rm.L, rm.W]];   // [w across the board, h along it]
       let best = null;
       const order = g.boards.map((b, i) => i).sort((a, b) => ((g.boards[a].no === rm.boardNo) ? -1 : 0) - ((g.boards[b].no === rm.boardNo) ? -1 : 0));
       order.forEach((bi) => {
