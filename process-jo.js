@@ -245,9 +245,29 @@ function _pjoBomSummary(mjo) {
 // The job's files, from the quotation's folder. Commercial documents (quotation printouts, cost
 // detail) are left out — production gets the drawings and lists, not the prices.
 const PJO_SOURCE_LABEL = { customer_list: 'Customer cutting list', elevation: 'Elevation drawing', drawing: 'Source file (shop drawing / cutting list)', typed_list: 'Source file' };
+// Files the office ticked "For production" on the quotation (Modcraft, 2026-12-19). The files are in
+// Google Drive (Modcraft Quotations › <serial> › Attachments); quotation_files only lists them.
+function pjoSerialRoot(s) { const m = String(s || '').match(/^(QT-(?:[WCMTX]\d{8}|\d{6}-\d{4}))/); return m ? m[1] : String(s || '').replace(/(\.R\d+)?(-\d+)?$/, ''); }
+async function officeFiles(serial) {
+  const s = pjoSerialRoot(serial); if (!s) return [];
+  const { data, error } = await sb.from('quotation_files').select('label,name,drive_id,added_by_name,added_at')
+    .eq('serial', s).eq('for_production', true).is('removed_at', null).order('added_at');
+  if (error || !data) return [];
+  return data.map((f) => ({ kind: 'From the office' + (f.label ? ' — ' + f.label : ''), name: f.name, label: f.label, by: f.added_by_name,
+    url: 'https://drive.google.com/file/d/' + encodeURIComponent(f.drive_id) + '/view' }));
+}
+async function renderOfficeFiles(serial, host) {
+  if (!host) return;
+  let list = []; try { list = await officeFiles(serial); } catch (e) { list = []; }
+  host.innerHTML = list.length ? '<div class="card"><h2>Files from the office</h2><p class="small">Drawings and references the office sent with this job. They open in Google Drive.</p>'
+    + '<table class="comp-table"><thead><tr><th>File</th><th>Name</th><th>Added by</th></tr></thead><tbody>'
+    + list.map((f) => '<tr><td>' + escapeHtml(f.label || '') + '</td><td><a href="' + escapeHtml(f.url) + '" target="_blank" rel="noopener">' + escapeHtml(f.name) + '</a></td><td class="small">' + escapeHtml(f.by || '') + '</td></tr>').join('')
+    + '</tbody></table></div>' : '';
+}
 async function _pjoAttachments(mjo) {
+  const office = mjo ? await officeFiles(mjo.serial).catch(() => []) : [];
   const folder = mjo && mjo.storageFolder;
-  if (!folder) return [];
+  if (!folder) return office;
   const { data, error } = await sb.storage.from('quotations').list(folder, { limit: 100 });
   if (error || !data) return [];
   const out = [];
@@ -264,7 +284,7 @@ async function _pjoAttachments(mjo) {
     const { data: urls } = await sb.storage.from('quotations').createSignedUrls(out.map((a) => a.path), 60 * 60 * 24 * 7);
     (urls || []).forEach((u, i) => { if (u && u.signedUrl) out[i].url = u.signedUrl; });
   }
-  return out;
+  return office.concat(out);
 }
 
 async function printProcessJO(jobId, stageCode) {

@@ -113,6 +113,7 @@ function _drawJobTabInner() {
       <div id="jdFlow"><div class="card"><p class="small">Loading…</p></div></div>
       ${job.mother_jo ? `<div class="card" style="padding:10px 14px;"><div class="flex-between" style="gap:8px;flex-wrap:wrap;"><span class="small"><strong>Job Order files</strong> — Excel has every section on its own sheet, plus one sheet per process with its pieces. CSV is the parts cut list.</span>
         <span style="display:flex;gap:6px;"><button class="btn outline sm" onclick="exportJobOrder('${job.id}','xlsx')">Excel</button><button class="btn outline sm" onclick="exportJobOrder('${job.id}','csv')">CSV</button></span></div></div>` : ''}
+      <div id="jdOfficeFiles"></div>
       ${stages.length ? `<div class="card"><div class="flex-between"><h2 class="mb-0">Progress</h2><span class="small">${done} of ${stages.length} processes complete</span></div>
         <table class="comp-table" style="margin-top:8px;"><thead><tr><th>Process</th><th>Status</th><th>Pieces done</th></tr></thead><tbody>
         ${stages.map((s) => { const st = State.stageTypes.find((x) => x.code === s.stage_code);
@@ -121,6 +122,7 @@ function _drawJobTabInner() {
         ${joApproved(job) ? '<button class="btn outline sm" style="margin-top:8px;" onclick="setJobTab(\'production\')">Go to Production →</button>' : ''}</div>` : ''}
       <div class="card"><h2>Job notes</h2><p class="small">${job.notes ? escapeHtml(job.notes) : 'No notes.'}</p></div>`;
     renderJobFlow(job, document.getElementById('jdFlow'));
+    if (job.quotation_serial && typeof renderOfficeFiles === 'function') renderOfficeFiles(job.quotation_serial, document.getElementById('jdOfficeFiles'));
     InboundData.concerns(job.id).then((cc) => { const o = cc.filter((c) => c.status === 'open'); const el = document.getElementById('jdConcernFlag'); if (el && o.length) el.innerHTML = `<div class="callout blocked" style="margin-bottom:10px;"><strong>Material concern open</strong> — ${o.map((c) => escapeHtml(c.finding)).join('; ')} <button class="btn outline sm" onclick="setJobTab('materials')">Open materials</button></div>`; }).catch(() => {});
   }
 
