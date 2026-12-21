@@ -22,7 +22,7 @@
    Nothing is stored — it is recomputed from what the JOs and the outputs say.
    --------------------------------------------------------------------------- */
 (function (root) {
-  const PIECE_STAGES = { ASM: 1, QC: 1, PACK: 1, CURE: 1 };
+  const PIECE_STAGES = { ASM: 1, QC: 1, PACK: 1, CURE: 1, GCR: 1 };
 
   function stageLoad(job, components, stages) {
     const mjo = job.mother_jo || null;
@@ -110,6 +110,7 @@
         else if (pairBase) { if (pairSt) { prevStart = pairSt; prevEnd = pairEn; afterLam = false; } else { prevStart = pairBase.prevStart; prevEnd = pairBase.prevEnd; afterLam = pairBase.afterLam; } pairBase = pairSt = pairEn = null; }
         let days = 0, note = '', st = null, en = null;
         if (s.stage_code === 'CURE') note = 'covered by the 24-hour lamination cure';
+        else if (s.stage_code === 'GCR') note = 'covered by the overnight glue cure';   // Board Assembly (2026-12-21)
         else if (remaining <= 0) note = s.status === 'complete' ? 'done' : 'nothing to do';
         else if (!cap || !(cap.daily_capacity > 0)) note = 'no capacity set — not scheduled';
         else if (cap.unit !== l.unit) note = 'capacity is in ' + cap.unit + ', load is in ' + l.unit + ' — set capacity in ' + l.unit;
@@ -128,7 +129,7 @@
           }
           if (left > 1e-9) { note = 'no working days found in the next year — check the work calendar'; st = en = null; days = 0; }
           else { if (en < mustEnd) en = new Date(mustEnd.getTime());
-            prevStart = new Date(st); prevEnd = new Date(en); afterLam = s.stage_code === 'HPL' || s.stage_code === 'MHPL';
+            prevStart = new Date(st); prevEnd = new Date(en); afterLam = s.stage_code === 'HPL' || s.stage_code === 'MHPL' || s.stage_code === 'GLU';   // glued boards cure overnight too
             if (PAIR[s.stage_code]) { if (!pairSt || st < pairSt) pairSt = new Date(st); if (!pairEn || en > pairEn) pairEn = new Date(en); }
             byStage[s.stage_code] = byStage[s.stage_code] || { days: 0, jobs: 0 }; byStage[s.stage_code].days += days; byStage[s.stage_code].jobs += 1; }
         }
