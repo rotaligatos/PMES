@@ -202,16 +202,18 @@ function _pjoLeftoversHtml(bm, bi, rule) {
 // Whole-job scrap and excess list, last on the cutting sheet, for everyone's reference (2026-12-21).
 function _pjoExcessSummary(mjo) {
   const m2 = (v) => (v / 1e6).toFixed(2) + ' m²';
+  const G = { cut: 0, rp: 0, rem: 0, sp: 0, st: 0, sc: 0 };
   const rows = (mjo.boards || []).filter((bm) => bm.layout && bm.layout.length).map((bm) => {
     const t = { remnant: 0, strip: 0, scrap: 0, rem: [], st: [] };
     bm.layout.forEach((l, bi) => { const o = _pjoOffcuts(bm, bi, mjo.offcutRule); if (!o) return; t.remnant += o.remnant; t.strip += o.strip; t.scrap += o.scrap;
       o.rects.forEach((r) => { if (r.cls === 'remnant') t.rem.push(r); else if (r.cls === 'strip') t.st.push(r); }); });
+    G.cut += +bm.boardsNeeded || 0; G.rp += t.rem.length; G.rem += t.remnant; G.sp += t.st.length; G.st += t.strip; G.sc += t.scrap;
     return '<tr><td>' + _pjoE([bm.material, bm.color, bm.thickness ? bm.thickness + 'mm' : ''].filter(Boolean).join(' ')) + '</td><td>' + _pjoE(bm.boardsNeeded) + '</td>'
       + '<td>' + m2(t.remnant) + (t.rem.length ? '<br><small>' + _pjoE(_pjoSizes(t.rem)) + '</small>' : '') + '</td>'
       + '<td>' + m2(t.strip) + (t.st.length ? '<br><small>' + _pjoE(_pjoSizes(t.st)) + '</small>' : '') + '</td><td>' + m2(t.scrap) + '</td></tr>';
   });
   if (!rows.length) return '';
-  return '<h4>Excess &amp; scrap — whole job</h4><table class="t"><tr><th>Board</th><th>Boards</th><th>Reusable offcuts</th><th>Strips</th><th>Scrap</th></tr>' + rows.join('') + '</table>'
+  return '<h4>Excess &amp; scrap — whole job</h4><table class="t"><tr><th>Board</th><th>Boards</th><th>Reusable offcuts</th><th>Strips</th><th>Scrap</th></tr>' + rows.join('') + '<tr style="font-weight:700"><td>Grand total</td><td>' + G.cut + '</td><td>' + G.rp + ' pcs · ' + m2(G.rem) + '</td><td>' + G.sp + ' pcs · ' + m2(G.st) + '</td><td>' + m2(G.sc) + '</td></tr></table>'
     + '<p class="muted">Spare whole boards and tape left over are on the Job Order printed from Modcraft.</p>';
 }
 // Legend: which part each P number is, grouped by area (team request 2026-12-21).
