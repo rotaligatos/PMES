@@ -148,6 +148,70 @@ function _pjoCutSequence(bm, bi) {
   });
   return { steps, totalM: (total / 1000).toFixed(2) };
 }
+// Leftovers of a board, sorted like the plant sorts them — kept in step with Modcraft's
+// _prodOffcuts / _offcutClass (2026-12-21; change both). Scrap: under 50 mm wide or under 300 mm
+// long, plus kerf. Strip: 50+ wide and 500+ long (rails, fillers, plinths). Reusable: 300x600+
+// (400x600 on 6 mm boards).
+const PJO_OFFCUT = { scrapW: 50, scrapL: 300, stripL: 500, remW: 300, remWThin: 400, remL: 600, thinMax: 6 };
+function _pjoOffcutClass(a, b, th) {
+  const w = Math.min(a, b), l = Math.max(a, b), R = PJO_OFFCUT, t = +th || 0;
+  if (w < R.scrapW || l < R.scrapL) return 'scrap';
+  if (w >= (t > 0 && t <= R.thinMax ? R.remWThin : R.remW) && l >= R.remL) return 'remnant';
+  if (l >= R.stripL) return 'strip';
+  return 'scrap';
+}
+function _pjoOffcuts(bm, bi) {
+  const pieces = (bm.layout && bm.layout[bi]) || [], W = +bm.boardW || 0, H = +bm.boardH || 0, k = +bm.kerf || 0;
+  let plan = bm.plans && bm.plans[bi];
+  if (!plan && bm.shelves && bm.shelves[bi]) plan = { dir: 'L', strips: bm.shelves[bi].map((s) => ({ off: s.xStart, size: s.width,
+    segs: pieces.map((p, i) => ({ p, i })).filter((x) => x.p.x === s.xStart).map((x) => ({ off: x.p.y, len: x.p.h, pieces: [x.i] })) })) };
+  if (!plan || !W || !H) return null;
+  const L = plan.dir !== 'W', accLen = L ? W : H, alLen = L ? H : W, rects = [];
+  const A = (q) => (L ? { p: q.x, s: q.w, ls: q.h } : { p: q.y, s: q.h, ls: q.w });
+  const add = (x, y) => { x = Math.floor(x); y = Math.floor(y); if (x > 0 && y > 0) rects.push({ a: x, b: y }); };
+  let end = 0;
+  plan.strips.slice().sort((a, b) => a.off - b.off).forEach((st) => {
+    end = Math.max(end, st.off + st.size); let sEnd = 0;
+    st.segs.slice().sort((a, b) => a.off - b.off).forEach((g) => {
+      sEnd = Math.max(sEnd, g.off + g.len); let acc = st.off;
+      g.pieces.map((i) => pieces[i]).filter(Boolean).forEach((q) => { const m = A(q); acc = Math.max(acc, m.p + m.s); add(m.s, g.len - m.ls - k); });
+      add(st.off + st.size - acc - k, g.len);
+    });
+    add(st.size, alLen - sEnd - k);
+  });
+  add(accLen - end - k, alLen);
+  let used = 0; pieces.forEach((q) => { used += q.w * q.h; });
+  const o = { rects: [], remnant: 0, strip: 0, scrap: 0 };
+  rects.forEach((r) => { r.cls = _pjoOffcutClass(r.a, r.b, bm.thickness); o[r.cls] += r.a * r.b; o.rects.push(r); });
+  o.scrap += Math.max(0, W * H - used - o.remnant - o.strip - o.scrap);
+  return o;
+}
+function _pjoSizes(rects) {
+  const m = {}, ar = {};
+  rects.forEach((r) => { const w = Math.min(r.a, r.b), l = Math.max(r.a, r.b), k = w + '×' + l; m[k] = (m[k] || 0) + 1; ar[k] = w * l; });
+  return Object.keys(m).sort((a, b) => ar[b] - ar[a]).map((k) => k + (m[k] > 1 ? ' ×' + m[k] : '')).join(', ');
+}
+function _pjoLeftoversHtml(bm, bi) {
+  const o = _pjoOffcuts(bm, bi); if (!o) return '';
+  const rem = o.rects.filter((r) => r.cls === 'remnant'), st = o.rects.filter((r) => r.cls === 'strip');
+  const m2 = (v) => (v / 1e6).toFixed(3) + ' m²';
+  return '<p><b>Leftovers:</b> reusable ' + m2(o.remnant) + (rem.length ? ' (' + _pjoE(_pjoSizes(rem)) + ')' : '')
+    + ' · strips ' + m2(o.strip) + (st.length ? ' (' + _pjoE(_pjoSizes(st)) + ')' : '') + ' · scrap ' + m2(o.scrap) + '</p>';
+}
+// Legend: which part each P number is, grouped by area (team request 2026-12-21).
+function _pjoLegend(lay, parts) {
+  const byRef = {}; (parts || []).forEach((p) => { if (p.ref != null) byRef[p.ref] = p; });
+  const areas = {}, order = [];
+  lay.forEach((q) => {
+    if (q.ref == null) return;
+    const p = byRef[q.ref] || {}, ar = String(p.area || '').trim() || '—';
+    if (!areas[ar]) { areas[ar] = {}; order.push(ar); }
+    const g = areas[ar]; g[q.ref] = g[q.ref] || { p: p.p || 'P' + (q.ref + 1), name: p.name || '', n: 0, ref: q.ref }; g[q.ref].n++;
+  });
+  if (!order.length) return '';
+  return '<div class="muted" style="font-size:11px;line-height:1.5">' + order.map((ar) => '<div><b>' + _pjoE(ar) + '</b> — '
+    + Object.values(areas[ar]).sort((a, b) => a.ref - b.ref).map((x) => '<b>' + _pjoE(x.p) + '</b> ' + _pjoE(x.name) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ') + '</div>').join('') + '</div>';
+}
 // Identical boards (same parts in the same places) are printed once, "×N".
 function _pjoBoardGroups(bm) {
   const groups = [], bySig = {};
@@ -171,8 +235,8 @@ function _pjoCuttingLayout(mjo, refs) {
       const seq = _pjoCutSequence(bm, bi);
       const which = grp.length > 1 ? `Boards ${grp.map((b) => b + 1).join(', ')} (×${grp.length} identical)` : `Board ${bi + 1}`;
       h += `<div class="blk"><h4>${_pjoE(title)} — ${which} of ${bm.layout.length}${mjo._planVersion ? ' · adopted plan v' + mjo._planVersion + (bm.defects && (bm.defects[bi] || []).length ? ' · defects shown red, do not cut' : '') : ''} · ${bm.boardW}×${bm.boardH}mm · kerf ${_pjoE(bm.kerf)}mm</h4>`
-        + `<div class="two"><div>${_pjoBoardSvg(lay, bm.boardW, bm.boardH, 330, refs, bm.defects && bm.defects[bi])}</div>`
-        + `<div><ol>${seq.steps.map((s) => '<li>' + _pjoE(s) + '</li>').join('')}</ol><p><b>Cutting length:</b> ${seq.totalM} m per board</p></div></div></div>`;
+        + `<div class="two"><div>${_pjoBoardSvg(lay, bm.boardW, bm.boardH, 330, refs, bm.defects && bm.defects[bi])}${_pjoLegend(lay, mjo.parts)}</div>`
+        + `<div><ol>${seq.steps.map((s) => '<li>' + _pjoE(s) + '</li>').join('')}</ol><p><b>Cutting length:</b> ${seq.totalM} m per board</p>${_pjoLeftoversHtml(bm, bi)}</div></div></div>`;
     });
     if (bm.oversizedCount) h += `<p class="warn">⚠ ${bm.oversizedCount} piece(s) of ${_pjoE(title)} are too big for the board and are not on any layout: ${(bm.oversizedRefs || []).map((x) => 'P' + (x + 1)).join(', ')}</p>`;
   });
