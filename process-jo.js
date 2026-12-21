@@ -149,18 +149,19 @@ function _pjoCutSequence(bm, bi) {
   return { steps, totalM: (total / 1000).toFixed(2) };
 }
 // Leftovers of a board, sorted like the plant sorts them — kept in step with Modcraft's
-// _prodOffcuts / _offcutClass (2026-12-21; change both). Scrap: under 50 mm wide or under 300 mm
+// _prodOffcuts / _offcutClass (2026-12-21; change both). Sizes: the Job Order's offcutRule (set in
+// Modcraft Settings, stamped when the JO was made), else these defaults. Scrap: under 50 mm wide or under 300 mm
 // long, plus kerf. Strip: 50+ wide and 500+ long (rails, fillers, plinths). Reusable: 300x600+
 // (400x600 on 6 mm boards).
 const PJO_OFFCUT = { scrapW: 50, scrapL: 300, stripL: 500, remW: 300, remWThin: 400, remL: 600, thinMax: 6 };
-function _pjoOffcutClass(a, b, th) {
-  const w = Math.min(a, b), l = Math.max(a, b), R = PJO_OFFCUT, t = +th || 0;
+function _pjoOffcutClass(a, b, th, rule) {
+  const w = Math.min(a, b), l = Math.max(a, b), R = Object.assign({}, PJO_OFFCUT, rule || {}), t = +th || 0;
   if (w < R.scrapW || l < R.scrapL) return 'scrap';
   if (w >= (t > 0 && t <= R.thinMax ? R.remWThin : R.remW) && l >= R.remL) return 'remnant';
   if (l >= R.stripL) return 'strip';
   return 'scrap';
 }
-function _pjoOffcuts(bm, bi) {
+function _pjoOffcuts(bm, bi, rule) {
   const pieces = (bm.layout && bm.layout[bi]) || [], W = +bm.boardW || 0, H = +bm.boardH || 0, k = +bm.kerf || 0;
   let plan = bm.plans && bm.plans[bi];
   if (!plan && bm.shelves && bm.shelves[bi]) plan = { dir: 'L', strips: bm.shelves[bi].map((s) => ({ off: s.xStart, size: s.width,
@@ -182,7 +183,7 @@ function _pjoOffcuts(bm, bi) {
   add(accLen - end - k, alLen);
   let used = 0; pieces.forEach((q) => { used += q.w * q.h; });
   const o = { rects: [], remnant: 0, strip: 0, scrap: 0 };
-  rects.forEach((r) => { r.cls = _pjoOffcutClass(r.a, r.b, bm.thickness); o[r.cls] += r.a * r.b; o.rects.push(r); });
+  rects.forEach((r) => { r.cls = _pjoOffcutClass(r.a, r.b, bm.thickness, rule); o[r.cls] += r.a * r.b; o.rects.push(r); });
   o.scrap += Math.max(0, W * H - used - o.remnant - o.strip - o.scrap);
   return o;
 }
@@ -191,8 +192,8 @@ function _pjoSizes(rects) {
   rects.forEach((r) => { const w = Math.min(r.a, r.b), l = Math.max(r.a, r.b), k = w + '×' + l; m[k] = (m[k] || 0) + 1; ar[k] = w * l; });
   return Object.keys(m).sort((a, b) => ar[b] - ar[a]).map((k) => k + (m[k] > 1 ? ' ×' + m[k] : '')).join(', ');
 }
-function _pjoLeftoversHtml(bm, bi) {
-  const o = _pjoOffcuts(bm, bi); if (!o) return '';
+function _pjoLeftoversHtml(bm, bi, rule) {
+  const o = _pjoOffcuts(bm, bi, rule); if (!o) return '';
   const rem = o.rects.filter((r) => r.cls === 'remnant'), st = o.rects.filter((r) => r.cls === 'strip');
   const m2 = (v) => (v / 1e6).toFixed(3) + ' m²';
   return '<p><b>Leftovers:</b> reusable ' + m2(o.remnant) + (rem.length ? ' (' + _pjoE(_pjoSizes(rem)) + ')' : '')
@@ -236,7 +237,7 @@ function _pjoCuttingLayout(mjo, refs) {
       const which = grp.length > 1 ? `Boards ${grp.map((b) => b + 1).join(', ')} (×${grp.length} identical)` : `Board ${bi + 1}`;
       h += `<div class="blk"><h4>${_pjoE(title)} — ${which} of ${bm.layout.length}${mjo._planVersion ? ' · adopted plan v' + mjo._planVersion + (bm.defects && (bm.defects[bi] || []).length ? ' · defects shown red, do not cut' : '') : ''} · ${bm.boardW}×${bm.boardH}mm · kerf ${_pjoE(bm.kerf)}mm</h4>`
         + `<div class="two"><div>${_pjoBoardSvg(lay, bm.boardW, bm.boardH, 330, refs, bm.defects && bm.defects[bi])}${_pjoLegend(lay, mjo.parts)}</div>`
-        + `<div><ol>${seq.steps.map((s) => '<li>' + _pjoE(s) + '</li>').join('')}</ol><p><b>Cutting length:</b> ${seq.totalM} m per board</p>${_pjoLeftoversHtml(bm, bi)}</div></div></div>`;
+        + `<div><ol>${seq.steps.map((s) => '<li>' + _pjoE(s) + '</li>').join('')}</ol><p><b>Cutting length:</b> ${seq.totalM} m per board</p>${_pjoLeftoversHtml(bm, bi, mjo.offcutRule)}</div></div></div>`;
     });
     if (bm.oversizedCount) h += `<p class="warn">⚠ ${bm.oversizedCount} piece(s) of ${_pjoE(title)} are too big for the board and are not on any layout: ${(bm.oversizedRefs || []).map((x) => 'P' + (x + 1)).join(', ')}</p>`;
   });
