@@ -214,7 +214,16 @@ function _pjoExcessSummary(mjo) {
   });
   if (!rows.length) return '';
   return '<h4>Excess &amp; scrap — whole job</h4><table class="t"><tr><th>Board</th><th>Boards</th><th>Reusable offcuts</th><th>Strips</th><th>Scrap</th></tr>' + rows.join('') + '<tr style="font-weight:700"><td>Grand total</td><td>' + G.cut + '</td><td>' + G.rp + ' pcs · ' + m2(G.rem) + '</td><td>' + G.sp + ' pcs · ' + m2(G.st) + '</td><td>' + m2(G.sc) + '</td></tr></table>'
-    + '<p class="muted">Spare whole boards and tape left over are on the Job Order printed from Modcraft.</p>';
+    + _pjoRuleNote(mjo.offcutRule);
+}
+// The sizes used to sort leftovers, printed for everyone's reference (set in Modcraft Settings).
+function _pjoRuleNote(rule) {
+  const R = Object.assign({}, PJO_OFFCUT, rule || {});
+  return '<p class="muted"><b>How leftovers are sorted:</b> scrap = under ' + R.scrapW + ' mm wide or under ' + R.scrapL + ' mm long, plus saw kerf. '
+    + 'Strip = at least ' + R.scrapW + ' mm wide and ' + R.stripL + ' mm long (rails, fillers, plinths). '
+    + 'Reusable offcut = ' + R.remW + '×' + R.remL + ' mm or bigger (' + R.remWThin + '×' + R.remL + ' on boards ' + R.thinMax + ' mm or thinner). '
+    + 'Parts on the cutting list are never counted as scrap. Spare boards and tape from the quotation contingency or buffer are not listed. '
+    + 'Sizes are set in Modcraft › Settings › Designers Support.</p>';
 }
 // Legend: which part each P number is, grouped by area (team request 2026-12-21).
 function _pjoLegend(lay, parts) {
