@@ -22,7 +22,7 @@
    Nothing is stored — it is recomputed from what the JOs and the outputs say.
    --------------------------------------------------------------------------- */
 (function (root) {
-  const PIECE_STAGES = { ASM: 1, QC: 1, PACK: 1, CURE: 1, GCR: 1 };
+  const PIECE_STAGES = { ASM: 1, QC: 1, PACK: 1, CURE: 1, GCR: 1, ACUR: 1, HCUR: 1, HTRM: 1 };
 
   function stageLoad(job, components, stages) {
     const mjo = job.mother_jo || null;
@@ -39,16 +39,26 @@
       return all ? total * piecesOn(code) / all : 0;
     };
     const set = (code, qty, unit) => { if (out[code]) { out[code].qty = Math.round(qty * 100) / 100; out[code].unit = unit; } };
-    ['CUT', 'SCUT'].forEach((c) => set(c, share(['CUT', 'SCUT'], sv.cuttingLM || 0, c), 'lm'));
+    ['CUT', 'SCUT'].forEach((c) => set(c, share(['CUT', 'SCUT'], Math.max(0, (sv.cuttingLM || 0) - (sv.hplCutLM || 0)), c), 'lm'));
+    if (out.HCUT) set('HCUT', sv.hplCutLM || 0, 'lm');   // HPL cut for assembled boards (2026-12-22)
     ['EBA', 'EBB', 'MEB'].forEach((c) => set(c, share(['EBA', 'EBB', 'MEB'], sv.edgebandingLM || 0, c), 'lm'));
     const hplBoards = (mjo.boards || []).filter((b) => /\bhpl\b/i.test((b.material || '') + ' ' + (b.color || ''))).reduce((n, b) => n + (b.boardsNeeded || 0), 0);
-    ['HPL', 'MHPL'].forEach((c) => set(c, share(['HPL', 'MHPL'], hplBoards, c), 'boards'));
+    // Assembled boards with HPL are counted from the Job Order's own list (jo.asmHpl), not from the raw boards.
+    const asmH = mjo.asmHpl || [], asmBoards = (mode) => asmH.filter((g) => g.mode === mode).reduce((n, g) => n + (Number(g.boards) || 0), 0);
+    if (!asmH.length) ['HPL', 'MHPL'].forEach((c) => set(c, share(['HPL', 'MHPL'], hplBoards, c), 'boards'));
+    else {
+      const on = (code) => parts.reduce((n, p) => n + (p.hpl && (p.route || []).includes(code) ? partPieces(p) : 0), 0), all = on('HPL') + on('MHPL');
+      set('HPL', all ? hplBoards * on('HPL') / all : 0, 'boards');
+      set('MHPL', (all ? hplBoards * on('MHPL') / all : 0) + asmBoards('comp'), 'boards');
+      set('AHPL', asmBoards('whole'), 'boards');
+    }
     const grv = (sv.extraServicesByName || []).filter((x) => /groov/i.test(x.service || '')).reduce((n, x) => n + (Number(x.qty) || 0), 0);
     if (out.GRV) set('GRV', grv, 'lm');
     const lmOf = (re, not) => (sv.extraServicesByName || []).filter((x) => re.test(x.service || '') && !(not && not.test(x.service || ''))).reduce((n, x) => n + (Number(x.qty) || 0), 0);
     if (out.TPR) set('TPR', lmOf(/taper/i), 'lm');
     if (out.RTR) set('RTR', lmOf(/rout/i, /groov/i), 'lm');
     if (out.GLU) set('GLU', lmOf(/board\s*assembl/i), 'lm');
+    if (out.LIP) set('LIP', lmOf(/^(hpl\s+)?lipping$/i), 'lm');
     if (out.DRL) set('DRL', sv.holeCount || 0, 'holes');
     return out;
   }
@@ -110,6 +120,7 @@
         else if (pairBase) { if (pairSt) { prevStart = pairSt; prevEnd = pairEn; afterLam = false; } else { prevStart = pairBase.prevStart; prevEnd = pairBase.prevEnd; afterLam = pairBase.afterLam; } pairBase = pairSt = pairEn = null; }
         let days = 0, note = '', st = null, en = null;
         if (s.stage_code === 'CURE') note = 'covered by the 24-hour lamination cure';
+        else if (s.stage_code === 'ACUR' || s.stage_code === 'HCUR') note = 'covered by the 24-hour lamination cure';
         else if (s.stage_code === 'GCR') note = 'covered by the 24-hour glue cure';   // Board Assembly: 24 h, same rule as lamination (Rommel, 2026-12-22)
         else if (remaining <= 0) note = s.status === 'complete' ? 'done' : 'nothing to do';
         else if (!cap || !(cap.daily_capacity > 0)) note = 'no capacity set — not scheduled';
@@ -129,7 +140,7 @@
           }
           if (left > 1e-9) { note = 'no working days found in the next year — check the work calendar'; st = en = null; days = 0; }
           else { if (en < mustEnd) en = new Date(mustEnd.getTime());
-            prevStart = new Date(st); prevEnd = new Date(en); afterLam = s.stage_code === 'HPL' || s.stage_code === 'MHPL' || s.stage_code === 'GLU';   // glued boards cure 24 h too
+            prevStart = new Date(st); prevEnd = new Date(en); afterLam = s.stage_code === 'HPL' || s.stage_code === 'MHPL' || s.stage_code === 'AHPL' || s.stage_code === 'GLU';   // glued boards cure 24 h too
             if (PAIR[s.stage_code]) { if (!pairSt || st < pairSt) pairSt = new Date(st); if (!pairEn || en > pairEn) pairEn = new Date(en); }
             byStage[s.stage_code] = byStage[s.stage_code] || { days: 0, jobs: 0 }; byStage[s.stage_code].days += days; byStage[s.stage_code].jobs += 1; }
         }

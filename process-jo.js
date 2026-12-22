@@ -307,6 +307,25 @@ function _pjoBoringSchedule(mjo, parts) {
     + holes.map((h) => `<tr><td>${_pjoE(h.component)}</td><td>${_pjoE(h.holeType)}</td><td>${_pjoE(h.qty)}</td><td>${_pjoE(h.diameter)}mm</td><td>${_pjoE(h.position || '')}</td><td>${_pjoE(h.notes || '')}</td></tr>`).join('')
     + '</table>';
 }
+// Assembled boards with HPL, and HPL lipping (Modcraft, 2026-12-22): what is laminated, the sheets to
+// issue, and the layout of the HPL that is cut.
+function _pjoAsmHpl(mjo, parts) {
+  const refs = new Set(parts.map((p) => p.ref)), g = (mjo.asmHpl || []).filter((x) => (x.refs || []).some((r) => refs.has(r))), iss = mjo.hplIssue || [];
+  let h = '';
+  if (g.length) h += '<table class="t"><tr><th>Build</th><th>How</th><th>Boards / pieces</th><th>Faces</th><th>HPL</th></tr>' + g.map((x) => '<tr><td>' + _pjoE(x.name) + '</td><td>'
+    + (x.mode === 'whole' ? 'Whole sheets on the glued boards, cure, then cut' : 'HPL cut with the allowance, laminated on the finished piece, cure, trim flush') + '</td><td>'
+    + (x.mode === 'whole' ? _pjoE(x.boards) + ' boards' : _pjoE(x.pieces) + ' pieces') + '</td><td>' + _pjoE(x.faces) + '</td><td>' + (x.sides || []).filter((v, i, a) => a.indexOf(v) === i).map(_pjoE).join('<br>') + '</td></tr>').join('') + '</table>';
+  if (iss.length) h += '<table class="t"><tr><th>HPL sheets (whole job)</th><th>Whole</th><th>To cut</th><th>Total</th></tr>' + iss.map((x) => '<tr><td>' + _pjoE(x.name) + '</td><td>' + (x.whole || '—') + '</td><td>' + (x.cut || '—') + (x.lipping ? ' (with lipping strips)' : '') + '</td><td><b>' + _pjoE(x.total) + '</b></td></tr>').join('') + '</table>';
+  return h;
+}
+function _pjoHplCutLayout(mjo) {
+  let h = '';
+  (mjo.hplSheets || []).forEach((bm) => { if (!(bm.layout && bm.layout.length)) return;
+    _pjoBoardGroups(bm).forEach((grp) => { const bi = grp[0], lay = bm.layout[bi], seq = _pjoCutSequence(bm, bi), all = new Set(lay.map((p) => p.ref));
+      h += '<div class="blk"><h4>' + _pjoE(bm.color) + ' — ' + (grp.length > 1 ? 'Sheets ' + grp.map((b) => b + 1).join(', ') + ' (×' + grp.length + ' identical)' : 'Sheet ' + (bi + 1)) + ' of ' + bm.layout.length + ' · ' + bm.boardW + '×' + bm.boardH + 'mm</h4>'
+        + '<div class="two"><div>' + _pjoBoardSvg(lay, bm.boardW, bm.boardH, 330, all) + _pjoLegend(lay, mjo.parts) + '</div><div><ol>' + seq.steps.map((s) => '<li>' + _pjoE(s) + '</li>').join('') + '</ol></div></div></div>'; }); });
+  return h;
+}
 function _pjoHplBoards(mjo, parts) {
   const rows = (mjo.boards || []).filter((b) => /\bhpl\b/i.test([b.material, b.color].join(' ')));
   const byOrder = { laminate_first: 0, cut_first: 0 };
@@ -326,7 +345,7 @@ function _pjoBomSummary(mjo) {
       + mjo.hardware.map((x) => `<tr><td>${_pjoE(x.name)}</td><td>${_pjoE(x.cabinet || '')}</td><td>${_pjoE(x.qty)}</td><td>${_pjoE(x.unit)}</td></tr>`).join('') + '</table>';
   const tapes = sv.edgebandingByTape || [], ex = sv.extraServicesByName || [];
   h += '<table class="t"><tr><th>Service / consumable</th><th>Quantity</th></tr>'
-    + `<tr><td>Cutting</td><td>${(+sv.cuttingLM || 0).toFixed(1)} lm</td></tr>`
+    + `<tr><td>Cutting</td><td>${(+sv.cuttingLM || 0).toFixed(1)} lm${sv.hplCutLM ? ' (HPL ' + (+sv.hplCutLM).toFixed(1) + ')' : ''}</td></tr>`
     + `<tr><td>Edge banding</td><td>${(+sv.edgebandingLM || 0).toFixed(1)} lm</td></tr>`
     + tapes.map((t) => `<tr><td>&nbsp;&nbsp;tape — ${_pjoE(t.tape)}</td><td>${(+t.lm || 0).toFixed(1)} lm</td></tr>`).join('')
     + ex.map((s) => `<tr><td>${_pjoE(s.service)}</td><td>${_pjoE(s.qty)} ${_pjoE(s.unit)}</td></tr>`).join('')
@@ -411,8 +430,11 @@ async function printProcessJO(jobId, stageCode) {
   const matOf = (c) => hplNm[sp(c).part] || sp(c).material || '';
   const size = (a, b) => (a && b ? b + ' × ' + a : '—');
   const cutting = stageCode === 'CUT' || stageCode === 'SCUT';
-  const edge = stageCode === 'EBA' || stageCode === 'EBB' || stageCode === 'MEB';
+  const edge = stageCode === 'EBA' || stageCode === 'EBB' || stageCode === 'MEB' || stageCode === 'LIP';
   const hpl = stageCode === 'HPL' || stageCode === 'CURE' || stageCode === 'MHPL';
+  const asmStage = stageCode === 'HCUT' || stageCode === 'AHPL' || stageCode === 'ACUR' || stageCode === 'HCUR' || stageCode === 'HTRM';
+  const asmOf = {}; ((mjo && mjo.parts) || []).forEach((p) => { if (p.asm && p.asm.hpl) asmOf[p.p] = p.asm.hpl; });
+  const asmHplText = (c) => { const a = asmOf[sp(c).part]; return a ? a.fin + (a.finB ? ' / ' + a.finB : '') + ' · ' + a.faces + 'F' : ''; };
   const groove = stageCode === 'GRV';
   // Tapering / routering / board glue-up (2026-10-16): the Modcraft Job Order names the priced
   // service on each piece (spec.services), so the operator sees exactly which work it needs.
@@ -434,14 +456,17 @@ async function printProcessJO(jobId, stageCode) {
     ['Edges', (c) => '<b>' + e(pjoEbtLS(sp(c))) + '</b>'],
     // Only some edges by hand (Modcraft, 2026-12-16): the sheet names them; no side = all of Edges.
     ...(stageCode === 'MEB' ? [['By hand', (c) => '<b>' + e((Array.isArray(sp(c).services) ? sp(c).services : []).filter((x) => new RegExp('manual *edge', 'i').test(x.service || '') && x.side).map((x) => x.side).join(' + ') || 'all') + '</b>']] : []),
-    ['Tape', (c) => e(sp(c).tape || '') + (sp(c).tapeMm ? ' (' + sp(c).tapeMm + 'mm)' : '')]);
+    [stageCode === 'LIP' ? 'HPL' : 'Tape', (c) => e(sp(c).tape || '') + (sp(c).tapeMm ? ' (' + sp(c).tapeMm + 'mm)' : '')]);
   else if (groove) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'],
     ['Material', (c) => e(matOf(c))], ['Grooving', (c) => '<b>' + e(sp(c).grooving || '') + '</b>'],
     ['Grain', (c) => e(sp(c).grain || '')]);
   else if (svcStage) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'],
     ['Material', (c) => e(matOf(c))], ['Th', (c) => e(sp(c).thickness || '')],
     ['Work', (c) => '<b>' + e(svcText(c) || (stageCode === 'GLU' ? 'glue to its panel' : '')) + '</b>'], ['Grain', (c) => e(sp(c).grain || '')]);
-  else if (hpl) cols.push(['Material', (c) => e(matOf(c))], ['Size', (c) => size(sp(c).cutL || sp(c).L, sp(c).cutW || sp(c).W)],
+  else if (asmStage) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'], ['HPL cut W × L', (c) => (stageCode === 'HCUT' ? '<b>' + size(sp(c).cutL, sp(c).cutW) + '</b>' : size(sp(c).cutL, sp(c).cutW))],
+    ['HPL', (c) => '<b>' + e(asmHplText(c)) + '</b>']);
+  else if (hpl) cols.push(['Material', (c) => e(asmHplText(c) ? asmHplText(c) + ' on glued board' : matOf(c))], ['Size', (c) => size(sp(c).cutL || sp(c).L, sp(c).cutW || sp(c).W)],
+    ...(list.some((c) => asmHplText(c)) ? [['Laminate on', (c) => (asmHplText(c) ? 'finished ' + size(sp(c).L, sp(c).W) : 'cut piece')]] : []),
     ['Order', (c) => e(sp(c).hplOrder === 'laminate_first' ? 'whole board, before cutting' : 'after cutting')]);
   else cols.push(['Finished W × L', (c) => size(sp(c).L, sp(c).W)], ['Material', (c) => e(matOf(c))]);
   // The client's notes and the groove position (e.g. 'groove: 1W … not at ebt side') travel with each piece.
@@ -467,7 +492,9 @@ async function printProcessJO(jobId, stageCode) {
   if (!mjo) attach = '<p class="warn">This job was not released from a Modcraft Job Order, so no layouts or files are attached.</p>';
   else {
     if (cutting) attach += '<h3>Cutting layout</h3>' + _pjoCuttingLayout(mjo, refs);
-    if (edge) attach += '<h3>Edge-banding layout</h3>' + _pjoEdgeLayout(mjo, parts);
+    if (stageCode === 'HCUT' || stageCode === 'LIP') attach += '<h3>HPL cutting layout</h3>' + (_pjoHplCutLayout(mjo) || '<p class="muted">No cut HPL in this Job Order.</p>');
+    if (asmStage || (hpl && (mjo.asmHpl || []).length)) attach += '<h3>HPL on assembled boards</h3>' + _pjoAsmHpl(mjo, parts);
+    if (edge) attach += '<h3>' + (stageCode === 'LIP' ? 'Lipping' : 'Edge-banding') + ' layout</h3>' + _pjoEdgeLayout(mjo, parts);
     if (stageCode === 'DRL') attach += '<h3>Boring schedule</h3>' + _pjoBoringSchedule(mjo, parts);
     if (hpl) attach += '<h3>HPL boards</h3>' + _pjoHplBoards(mjo, parts);
     attach += '<h3>BOM summary (whole job)</h3>' + _pjoBomSummary(mjo);

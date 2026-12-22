@@ -46,7 +46,10 @@ function joExportRows(job, stages, components) {
   const svc = [['Item', 'Quantity', 'Unit']];
   (sv.edgebandingByTape || []).forEach((t) => svc.push(['Edge tape — ' + t.tape, r(t.lm), 'lm']));
   (sv.extraServicesByName || []).forEach((s) => svc.push([s.service, s.qty, s.unit || '']));
-  const hpl = [['Board build', 'Method', 'Boards', 'Pieces', 'Area (m²)', 'Faces', 'HPL sheets', 'Process', 'Parts', 'Side A / Side B']].concat(_joxHplRows(jo));
+  const hpl = [['Board build', 'Method', 'Boards', 'Pieces', 'Area (m²)', 'Faces', 'HPL sheets', 'Process', 'Parts', 'Side A / Side B']].concat(_joxHplRows(jo))
+    .concat((jo.asmHpl || []).map((g) => [g.name, g.mode === 'whole' ? 'Glued boards laminated whole, then cut' : 'Glued, cut to size, cut HPL laminated, trimmed flush', g.boards, g.pieces, g.area, g.faces,
+      g.mode === 'whole' ? g.boards * g.faces : '', g.mode === 'whole' ? 'GLU > GCR > AHPL > ACUR > TRM' : 'TRM > HCUT > MHPL > HCUR > HTRM', (g.refs || []).map((r) => ((jo.parts || []).find((p) => p.ref === r) || {}).p || '').join(', '), (g.sides || []).join(' / ')]))
+    .concat((jo.hplIssue || []).map((x) => ['HPL sheets: ' + x.name, (x.whole || 0) + ' whole + ' + (x.cut || 0) + ' to cut' + (x.lipping ? ' (with lipping)' : ''), '', '', '', '', x.total, '', '', '']));
   // One sheet per process: the pieces that go through it (the process JO).
   const procs = (stages || []).map((s) => {
     const st = (State.stageTypes || []).find((t) => t.code === s.stage_code);

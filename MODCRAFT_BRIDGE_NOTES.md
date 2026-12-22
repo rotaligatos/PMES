@@ -471,3 +471,8 @@ All rules tested by impersonation in rolled-back transactions.
 
 ## 2026-11-05 — Client-supplied items count toward "materials complete"
 `pmes_job_material_state` read the MRF only, so a job showed Materials complete with client items unchecked, and `pmes_jo_approve` could drop a proceed-with-incomplete job to one supervisor approval. Complete now means every MRF line AND every client item received OK and passed by QA (new keys `client_lines`, `client_complete`, `client_to_check`, `client_problem`, `client_to_inspect`). A job with client items and no MRF is no longer `no_mrf`. `pmes_jo_approve` refuses if materials stopped being complete after the staff check. The seed keeps rows with only a size or thickness. Materials page always shows the client block (so an unlisted item can be added) and has a "Client items to check" tile. SQL: `supabase_pmes_client_materials_gate.sql` in the Modcraft repo.
+
+
+## 2026-12-22 — HPL on assembled boards, HPL lipping
+New stages: AHPL + ACUR (whole glued boards laminated with whole sheets, cure), HCUT (cut the HPL), HCUR (cure), HTRM (trim HPL flush, router), LIP (lipping). Cut components: CUT, GLU, GCR, TRM, HCUT, MHPL, HCUR, HTRM, then EBB or LIP. Whole boards: GLU, GCR, AHPL, ACUR, TRM. Melamine or raw boards with no HPL keep GLU, GCR, TRM.
+The mother JO carries `asmHpl` (what is laminated), `hplIssue` (sheets per colour), `hplSheets` (layouts of the cut HPL) and `services.hplCutLM` (inside cuttingLM). Capacity units: HCUT and LIP lm, AHPL and MHPL boards, HTRM pieces; ACUR and HCUR take no days (24 h).

@@ -92,4 +92,11 @@ const rP = S.forwardSchedule([{ job: { id: 'jp', job_code: 'JO-P' }, stages: pai
 const P = (c) => rP.rows.find((x) => x.stage_code === c);
 ok(P('CUT').start.getDate() === 28 && P('SCUT').start.getDate() === 28, 'CUT and SCUT both start Mon — SCUT does not follow CUT');
 ok(P('SCUT').end.getDate() === 1 && P('DRL').end.getDate() === 1, 'the next process follows the pair: cannot finish before the later of the two (SCUT, Thu 1 Oct)');
+// Assembled boards with HPL and lipping (2026-12-22)
+const aj = { id: 'jh', job_code: 'JO-H', mother_jo: { services: { cuttingLM: 30, hplCutLM: 6, extraServicesByName: [{ service: 'Lipping', qty: 9 }, { service: 'Board Assembly', qty: 4 }] }, boards: [{ material: 'MDF', color: '', boardsNeeded: 5 }],
+  asmHpl: [{ mode: 'comp', boards: 3 }, { mode: 'whole', boards: 2 }], parts: [{ p: 'P1', qty: 4, route: ['CUT', 'GLU', 'GCR', 'TRM', 'HCUT', 'MHPL', 'HCUR', 'HTRM', 'LIP'] }, { p: 'P2', qty: 4, route: ['GLU', 'GCR', 'AHPL', 'ACUR', 'TRM'] }] } };
+const ah = S.stageLoad(aj, [], ['CUT', 'HCUT', 'MHPL', 'AHPL', 'LIP', 'GLU'].map((c) => ({ stage_code: c })));
+ok(ah.CUT.qty === 24 && ah.HCUT.qty === 6 && ah.HCUT.unit === 'lm', 'HPL cutting is taken out of the board saw load');
+ok(ah.MHPL.qty === 3 && ah.AHPL.qty === 2 && ah.MHPL.unit === 'boards', 'assembled boards: lamination counted per build, by how it is made');
+ok(ah.LIP.qty === 9 && ah.LIP.unit === 'lm', 'lipping load in metres');
 console.log(fails ? fails + ' FAILED' : 'All passed'); process.exit(fails ? 1 : 0);
