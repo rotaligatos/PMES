@@ -251,11 +251,13 @@ function _pjoBoardGroups(bm) {
 
 // Cutting layout: only the boards that carry a piece of this process. Other pieces on the same
 // board are drawn grey — they belong to another process JO but are cut from the same sheet.
-function _pjoCuttingLayout(mjo, refs) {
+// titleOf(bm), when given, names the board (an assembled board on the "Cut to finished size" sheet) and
+// leaves out the whole-job leftovers table.
+function _pjoCuttingLayout(mjo, refs, titleOf) {
   let h = '';
   (mjo.boards || []).forEach((bm) => {
     if (!(bm.layout && bm.layout.length)) return;
-    const title = [bm.material, bm.color, bm.thickness ? bm.thickness + 'mm' : ''].filter(Boolean).join(' · ');
+    const title = (titleOf && titleOf(bm)) || [bm.material, bm.color, bm.thickness ? bm.thickness + 'mm' : ''].filter(Boolean).join(' · ');
     _pjoBoardGroups(bm).forEach((grp) => {
       const bi = grp[0], lay = bm.layout[bi];
       if (!lay.some((p) => refs.has(p.ref))) return;
@@ -267,6 +269,7 @@ function _pjoCuttingLayout(mjo, refs) {
     });
     if (bm.oversizedCount) h += `<p class="warn">⚠ ${bm.oversizedCount} piece(s) of ${_pjoE(title)} are too big for the board and are not on any layout: ${(bm.oversizedRefs || []).map((x) => 'P' + (x + 1)).join(', ')}</p>`;
   });
+  if (titleOf) return h;
   if (h) h += _pjoExcessSummary(mjo);
   return h || '<p class="muted">No board layout for these pieces in the mother JO.</p>';
 }
@@ -498,6 +501,15 @@ async function printProcessJO(jobId, stageCode) {
   if (!mjo) attach = '<p class="warn">This job was not released from a Modcraft Job Order, so no layouts or files are attached.</p>';
   else {
     if (cutting) attach += '<h3>Cutting layout</h3>' + _pjoCuttingLayout(mjo, refs);
+    if (stageCode === 'TRM') {
+      // Assembled boards are cut here for the first time, so they need their layout (Rommel, 2026-12-22).
+      // Assembled components are only trimmed. Always the Job Order's own layout: a re-plan around defects
+      // is made per raw board, before the two are glued.
+      const jo0 = job.mother_jo, whole = new Set(parts.filter((p) => p.asm && p.asm.mode === 'whole' && p.asm.layer === 1).map((p) => p.ref));
+      const abOf = (bm) => (jo0.asmBoards || []).find((a) => (a.refs || []).some((r) => (bm.layout || []).some((lay) => lay.some((q) => q.ref === r))));
+      const lay = whole.size ? _pjoCuttingLayout(jo0, whole, (bm) => { const a = abOf(bm); return a ? 'Assembled board ' + a.p + ' · ' + a.thickness + 'mm · ' + a.material + (a.asm && a.asm.hpl ? ' · ' + a.asm.hpl.fin + (a.asm.hpl.finB ? ' / ' + a.asm.hpl.finB : '') + ' ' + a.asm.hpl.faces + 'F' : '') : 'Assembled board'; }) : '';
+      if (lay) attach += '<h3>Cutting layout — assembled boards</h3>' + lay;
+    }
     if (stageCode === 'HCUT' || stageCode === 'LIP') attach += '<h3>HPL cutting layout</h3>' + (_pjoHplCutLayout(mjo) || '<p class="muted">No cut HPL in this Job Order.</p>');
     if (asmStage || (hpl && (mjo.asmHpl || []).length)) attach += '<h3>HPL on assembled boards</h3>' + _pjoAsmHpl(mjo, parts);
     if (edge) attach += '<h3>' + (stageCode === 'LIP' ? 'Lipping' : 'Edge-banding') + ' layout</h3>' + _pjoEdgeLayout(mjo, parts);
