@@ -476,3 +476,6 @@ All rules tested by impersonation in rolled-back transactions.
 ## 2026-12-22 — HPL on assembled boards, HPL lipping
 New stages: AHPL + ACUR (whole glued boards laminated with whole sheets, cure), HCUT (cut the HPL), HCUR (cure), HTRM (trim HPL flush, router), LIP (lipping). Cut components: CUT, GLU, GCR, TRM, HCUT, MHPL, HCUR, HTRM, then EBB or LIP. Whole boards: GLU, GCR, AHPL, ACUR, TRM. Melamine or raw boards with no HPL keep GLU, GCR, TRM.
 The mother JO carries `asmHpl` (what is laminated), `hplIssue` (sheets per colour), `hplSheets` (layouts of the cut HPL) and `services.hplCutLM` (inside cuttingLM). Capacity units: HCUT and LIP lm, AHPL and MHPL boards, HTRM pieces; ACUR and HCUR take no days (24 h).
+
+## Glued boards counted once (2026-12-22)
+Each step counts what comes out of it. Cut components: the second layer's route stops at cutting. Whole boards: `mother_jo.asmBoards` (A1, A2...) are components of their own through GLU, GCR, AHPL, ACUR; the finished parts start at TRM. The release functions create both. Packing counts only pieces whose route has PACK.

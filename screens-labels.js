@@ -79,6 +79,7 @@ function printPartLabels(jobId) {
   const byRef = {}; jo.parts.forEach((p) => { byRef[p.ref] = p; });
   const used = {}, labels = [];
   const label = (p, where) => {
+    if (!(p.barcodes || []).length) return;   // second layer of a whole assembled board: not its own piece
     used[p.ref] = (used[p.ref] || 0) + 1; const k = used[p.ref] - 1;
     const code = (p.barcodes || [])[k] || (p.barcodes || [])[0] || '';
     const scan = (p.scan && (p.scan[k] || p.scan[0])) || code;

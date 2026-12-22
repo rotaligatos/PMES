@@ -32,7 +32,7 @@ function joExportRows(job, stages, components) {
     pjoEbtLS(p), p.tape || '', p.tapeMm || '', p.grain || '', p.grooving || '', [p.special || '', _joxSvcText(p)].filter(Boolean).join(' · '),
     p.remark || '', (p.route || []).join(' > '), p.pmesArea || '', p.pmesPart || '', p.bander || '', (p.boardOf || []).map((n) => n + 1).join(', ')]));
   const pieces = [['Part', 'Component', 'Piece', 'Scan code', 'Barcode ID', 'Cut W', 'Cut L', 'Th (mm)', 'Material']];
-  (jo.parts || []).forEach((p) => (p.barcodes || []).forEach((b, n) => pieces.push([p.p, p.name, (n + 1) + ' of ' + p.qty, (p.scan || [])[n] || '', b,
+  (jo.parts || []).concat(jo.asmBoards || []).forEach((p) => (p.barcodes || []).forEach((b, n) => pieces.push([p.p, p.name, (n + 1) + ' of ' + p.qty, (p.scan || [])[n] || '', b,
     p.cutW, p.cutL, p.thickness || '', [p.material, p.color].filter(Boolean).join(' ')])));
   const summary = [['Job Order', job.job_code || jo.joNumber || ''], ['Quotation', job.quotation_serial || jo.serial || ''], ['Option', jo.optionLabel || ''],
     ['Client', jo.client || ''], ['Project', jo.project || ''], ['Company', jo.company || ''], ['Prepared by', jo.preparedBy || ''],

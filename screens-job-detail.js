@@ -833,6 +833,7 @@ async function submitGenerateComponents(jobId) {
 async function renderPackingBlock(job, components) {
   const el = document.getElementById('packingBlock');
   if (!el) return;
+  components = packedPieces(components);
   let pl;
   try {
     pl = await Data.getPackingListForJob(job.id);
@@ -869,9 +870,13 @@ async function renderPackingBlock(job, components) {
   `;
 }
 
+// What is packed: pieces whose steps reach Packing. The second layer of a glued component and an
+// assembled board that is cut into parts are not packed as themselves (2026-12-22).
+function packedPieces(components) { return components.filter((c) => !(Array.isArray(c.route) && c.route.length) || c.route.includes('PACK')); }
+
 async function createPackingListForJob(jobId) {
   try {
-    const components = await Data.listComponents(jobId);
+    const components = packedPieces(await Data.listComponents(jobId));
     const job = await Data.getJob(jobId);
     const pl = await Data.createPackingList({
       job_id: jobId,
@@ -901,7 +906,7 @@ async function createPackingListForJob(jobId) {
 
 async function confirmPackingList(plId, jobId) {
   try {
-    const components = await Data.listComponents(jobId);
+    const components = packedPieces(await Data.listComponents(jobId));
     const scanned = components.filter((c) => c.status === 'complete').length;
     await Data.updatePackingList(plId, { scanned_component_count: scanned, status: 'confirmed' });
     toast('Scan count confirmed.', 'success');

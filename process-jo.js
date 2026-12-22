@@ -58,8 +58,8 @@ function componentsForStage(components, stageCode, job) {
 }
 
 function _pjoPartNo(c) {
-  const m = String((c.spec && c.spec.part) || '').match(/\d+/);
-  return m ? +m[0] : 99999;
+  const t = String((c.spec && c.spec.part) || ''), m = t.match(/\d+/);
+  return m ? (/^A/.test(t) ? 90000 : 0) + +m[0] : 99999;   // A1, A2 … = assembled boards, listed after the parts
 }
 const _pjoE = (v) => escapeHtml(v == null ? '' : String(v));
 
@@ -310,7 +310,7 @@ function _pjoBoringSchedule(mjo, parts) {
 // Assembled boards with HPL, and HPL lipping (Modcraft, 2026-12-22): what is laminated, the sheets to
 // issue, and the layout of the HPL that is cut.
 function _pjoAsmHpl(mjo, parts) {
-  const refs = new Set(parts.map((p) => p.ref)), g = (mjo.asmHpl || []).filter((x) => (x.refs || []).some((r) => refs.has(r))), iss = mjo.hplIssue || [];
+  const refs = new Set([].concat(...parts.map((p) => p.refs || [p.ref]))), g = (mjo.asmHpl || []).filter((x) => (x.refs || []).some((r) => refs.has(r))), iss = mjo.hplIssue || [];
   let h = '';
   if (g.length) h += '<table class="t"><tr><th>Build</th><th>How</th><th>Boards / pieces</th><th>Faces</th><th>HPL</th></tr>' + g.map((x) => '<tr><td>' + _pjoE(x.name) + '</td><td>'
     + (x.mode === 'whole' ? 'Whole sheets on the glued boards, cure, then cut' : 'HPL cut with the allowance, laminated on the finished piece, cure, trim flush') + '</td><td>'
@@ -420,7 +420,7 @@ async function printProcessJO(jobId, stageCode) {
   } catch (e) { /* keep the Modcraft layout */ }
   const refs = new Set(list.map((c) => _pjoPartNo(c) - 1));
   const partNos = new Set(list.map((c) => c.spec && c.spec.part).filter(Boolean));
-  const parts = mjo ? (mjo.parts || []).filter((p) => partNos.has(p.p)) : [];
+  const parts = mjo ? (mjo.parts || []).concat(mjo.asmBoards || []).filter((p) => partNos.has(p.p)) : [];
   const attachments = mjo ? await _pjoAttachments(mjo) : [];
 
   const e = _pjoE, sp = (c) => c.spec || {};
@@ -433,7 +433,12 @@ async function printProcessJO(jobId, stageCode) {
   const edge = stageCode === 'EBA' || stageCode === 'EBB' || stageCode === 'MEB' || stageCode === 'LIP';
   const hpl = stageCode === 'HPL' || stageCode === 'CURE' || stageCode === 'MHPL';
   const asmStage = stageCode === 'HCUT' || stageCode === 'AHPL' || stageCode === 'ACUR' || stageCode === 'HCUR' || stageCode === 'HTRM';
-  const asmOf = {}; ((mjo && mjo.parts) || []).forEach((p) => { if (p.asm && p.asm.hpl) asmOf[p.p] = p.asm.hpl; });
+  const asmOf = {}, glueWith = {}; [].concat((mjo && mjo.parts) || [], (mjo && mjo.asmBoards) || []).forEach((p) => {
+    if (p.asm && p.asm.hpl) asmOf[p.p] = p.asm.hpl;
+    // Gluing: one line per assembled component, naming the two components (Modcraft, 2026-12-22).
+    if (p.asm && p.asm.mode === 'board') glueWith[p.p] = 'glue 2 whole boards = ' + p.asm.total + 'mm';
+    else if (p.asm && p.asm.with && p.asm.layer === 1) glueWith[p.p] = 'glue ' + p.p + ' + ' + p.asm.with + ' = ' + p.asm.total + 'mm';
+  });
   const asmHplText = (c) => { const a = asmOf[sp(c).part]; return a ? a.fin + (a.finB ? ' / ' + a.finB : '') + ' · ' + a.faces + 'F' : ''; };
   const groove = stageCode === 'GRV';
   // Tapering / routering / board glue-up (2026-10-16): the Modcraft Job Order names the priced
@@ -462,7 +467,8 @@ async function printProcessJO(jobId, stageCode) {
     ['Grain', (c) => e(sp(c).grain || '')]);
   else if (svcStage) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'],
     ['Material', (c) => e(matOf(c))], ['Th', (c) => e(sp(c).thickness || '')],
-    ['Work', (c) => '<b>' + e(svcText(c) || (stageCode === 'GLU' ? 'glue to its panel' : '')) + '</b>'], ['Grain', (c) => e(sp(c).grain || '')]);
+    ['Work', (c) => '<b>' + e((stageCode === 'GLU' && glueWith[sp(c).part]) || svcText(c) || (stageCode === 'GLU' ? 'glue to its panel' : '')) + '</b>'], ['Grain', (c) => e(sp(c).grain || '')]);
+  else if (stageCode === 'AHPL' || stageCode === 'ACUR') cols.push(['Board W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'], ['HPL', (c) => '<b>' + e(asmHplText(c)) + '</b>']);
   else if (asmStage) cols.push(['Finished W × L', (c) => '<b>' + size(sp(c).L, sp(c).W) + '</b>'], ['HPL cut W × L', (c) => (stageCode === 'HCUT' ? '<b>' + size(sp(c).cutL, sp(c).cutW) + '</b>' : size(sp(c).cutL, sp(c).cutW))],
     ['HPL', (c) => '<b>' + e(asmHplText(c)) + '</b>']);
   else if (hpl) cols.push(['Material', (c) => e(asmHplText(c) ? asmHplText(c) + ' on glued board' : matOf(c))], ['Size', (c) => size(sp(c).cutL || sp(c).L, sp(c).cutW || sp(c).W)],
