@@ -114,8 +114,8 @@ function _rjFitHtml(f) {
   f.groups.forEach((g) => g.boards.forEach((b) => { if ((b.layout || []).some((p) => p.remake && !p._old)) boards.push({ g, b }); }));
   return `<div style="margin-top:10px;padding:10px;border:1px dashed var(--border);border-radius:10px;">
     <div class="flex-between"><strong>Revision — remakes fitted into ${escapeHtml(f.base)}</strong>${f.unplaced.length ? `<span class="badge red">${f.unplaced.length} do not fit</span>` : '<span class="badge green">All remakes fit in offcuts</span>'}</div>
-    ${f.placed.map((p) => `<div class="small">✓ ${escapeHtml((f.remakes.find((r) => r.id === p.id) || {}).part || '')} → ${escapeHtml(p.group)} board ${p.boardNo} at ${Math.round(p.x)},${Math.round(p.y)} (${Math.round(p.h)}×${Math.round(p.w)})</div>`).join('')}
-    ${f.unplaced.map((u) => `<div class="small" style="color:var(--red,#c0271d)">✗ ${escapeHtml(u.part || '')} ${u.L}×${u.W} — ${escapeHtml(u.why)}</div>`).join('')}
+    ${f.placed.map((p) => `<div class="small">✓ ${escapeHtml((f.remakes.find((r) => r.id === p.id) || {}).part || '')} → ${escapeHtml(p.group)} board ${p.boardNo} at ${Math.round(p.x)},${Math.round(p.y)} (${Math.round(p.w)}×${Math.round(p.h)})</div>`).join('')}
+    ${f.unplaced.map((u) => `<div class="small" style="color:var(--red,#c0271d)">✗ ${escapeHtml(u.part || '')} ${u.W}×${u.L} — ${escapeHtml(u.why)}</div>`).join('')}
     <div>${boards.map(({ g, b }) => _bdBoardSvg({ w: g.boardW, h: g.boardH, layout: b.layout, defects: b.defects, no: b.no }, 200)).join('')}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
       ${f.placed.length && _rjCanPlan() ? `<button class="btn primary sm" onclick="saveRemakePlan('${f.jobId}')">Save as plan revision (remakes highlighted)</button>` : ''}
@@ -135,7 +135,7 @@ async function saveRemakePlan(jobId) {
 }
 function remakeNeedsMaterial(jobId) {
   const f = RejectState.lastFit; if (!f) return;
-  const txt = 'Remakes do not fit any offcut: ' + f.unplaced.map((u) => (u.part || '') + ' ' + u.L + '×' + u.W + ' (' + u.label3 + ')').join('; ');
+  const txt = 'Remakes do not fit any offcut: ' + f.unplaced.map((u) => (u.part || '') + ' ' + u.W + '×' + u.L + ' (' + u.label3 + ')').join('; ');
   concernRaise(jobId, { remakes: f.unplaced, finding: txt }, 'not_enough');
 }
 
