@@ -571,7 +571,7 @@ async function openEncodeSheet(jobId, stageCode) {
   const rows = pjoPrintOrder(components, stageCode, job);
   const st = State.stageTypes.find((t) => t.code === stageCode);
   const left = rows.filter((c) => !doneMap.has(c.id) && c.status !== 'scrapped' && c.hold !== 'reject_pending').length;
-  const today = new Date(); const iso = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const iso = todayLocal();
   State.encodeCtx = { jobId, stageCode };
   openSheet(`<div class="sheet-title">Encode returned sheet — ${escapeHtml((pjo && pjo.pjo_no) || stageCode)} · ${escapeHtml(st ? st.label : stageCode)}</div>
     <p class="small" style="margin-bottom:10px;">Tick the rows the operator ticked for <strong>one day</strong>, then save. Do the next day the same way. ${left} of ${rows.length} pieces still to do.</p>
@@ -596,7 +596,7 @@ async function encSave() {
   const ids = Array.from(document.querySelectorAll('.enc-pc:checked')).map((x) => x.value);
   if (!ids.length) return toast('Tick the rows the operator ticked for that day.', 'error');
   const day = document.getElementById('encDate').value, ops = document.getElementById('encOps').value.split(',').map((s) => s.trim()).filter(Boolean);
-  if (!day) return toast('Enter the day on the sheet.', 'error');
+  if (badDate(document.getElementById('encDate'))) return toast('Enter the full day on the sheet.', 'error');
   if (!ops.length) return toast('Enter the operator(s) written on the sheet.', 'error');
   const b = document.getElementById('encSave'); if (b) { b.disabled = true; b.textContent = 'Saving…'; }
   try {

@@ -515,7 +515,7 @@ async function openLogRunSheet(machineId) {
       ${operations.map((o) => `<option value="${o.code}">${escapeHtml(o.label)}</option>`).join('')}
     </select>
     <label class="field-label">Run date</label>
-    <input type="text" id="runDate" placeholder="YYYY-MM-DD" value="${new Date().toISOString().slice(0,10)}" />
+    <input type="date" id="runDate" value="${todayLocal()}" max="${todayLocal()}" />
     <div class="btn-row">
       <div style="flex:1;"><label class="field-label">Planned time (min) *</label><input type="number" id="runPlanned" min="1" placeholder="480" /></div>
       <div style="flex:1;"><label class="field-label">Downtime (min)</label><input type="number" id="runDowntime" min="0" value="0" /></div>
@@ -554,7 +554,8 @@ async function openLogRunSheet(machineId) {
 
 async function submitLogRun(machineId) {
   const operation_code = document.getElementById('runOperation').value || null;
-  const run_date = document.getElementById('runDate').value || new Date().toISOString().slice(0,10);
+  if (badDate(document.getElementById('runDate'))) return toast('Enter the full run date.', 'error');
+  const run_date = document.getElementById('runDate').value;
   const planned_time_min = parseFloat(document.getElementById('runPlanned').value);
   const downtime_min = parseFloat(document.getElementById('runDowntime').value) || 0;
   const ideal_cycle_time_sec = parseFloat(document.getElementById('runIdealCycle').value);

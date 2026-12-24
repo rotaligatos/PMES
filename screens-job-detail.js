@@ -386,7 +386,7 @@ function _outputLine(stage, components, outputs, job) {
 }
 function renderOutputCard(job, stages, components, outputs, machines) {
   const canEnter = pmesCan('staff'), canConfirm = pmesCan('supervisor');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocal();
   const stageLabel = (code) => { const t = State.stageTypes.find((x) => x.code === code); return t ? t.label : code; };
   const machineName = (id) => { const m = machines.find((x) => x.id === id); return m ? m.name : ''; };
   const rows = outputs.map((o) => {
@@ -431,6 +431,7 @@ function renderOutputCard(job, stages, components, outputs, machines) {
 async function submitOutput(jobId) {
   const pieces = parseInt(document.getElementById('outPieces').value, 10);
   if (isNaN(pieces) || pieces < 0) return toast('Enter the pieces done.', 'error');
+  if (badDate(document.getElementById('outDate'))) return toast('Enter the full date the work was done.', 'error');
   const hoursRaw = document.getElementById('outHours').value;
   try {
     await Data.outputEnter({ job_id: jobId, stage_id: document.getElementById('outStage').value, work_date: document.getElementById('outDate').value,

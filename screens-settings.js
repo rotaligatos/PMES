@@ -119,7 +119,8 @@ async function submitDelegation() {
   const s = document.getElementById('dgStart').value, e = document.getElementById('dgEnd').value;
   const reason = document.getElementById('dgReason').value.trim();
   if (!to) return toast('Choose who receives the approval authority.', 'error');
-  if (!s || !e) return toast('Set the period.', 'error');
+  if (badDate(document.getElementById('dgStart')) || badDate(document.getElementById('dgEnd'))) return toast('Enter the full start and end of the period.', 'error');
+  if (e <= s) return toast('The end must be after the start.', 'error');
   if (!reason) return toast('Give the reason (e.g. on leave).', 'error');
   const { error } = await sb.rpc('pmes_delegate_create', { p_from: from, p_to: to, p_start: new Date(s).toISOString(), p_end: new Date(e).toISOString(), p_reason: reason });
   if (error) return toast(error.message, 'error');

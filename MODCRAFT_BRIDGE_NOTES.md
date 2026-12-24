@@ -479,3 +479,6 @@ The mother JO carries `asmHpl` (what is laminated), `hplIssue` (sheets per colou
 
 ## Glued boards counted once (2026-12-22)
 Each step counts what comes out of it. Cut components: the second layer's route stops at cutting. Whole boards: `mother_jo.asmBoards` (A1, A2...) are components of their own through GLU, GCR, AHPL, ACUR; the finished parts start at TRM. The release functions create both. Packing counts only pieces whose route has PACK.
+
+## Dates (2026-12-24)
+Today = `todayLocal()`, never `toISOString()` (yesterday until 8 AM). Check a date box with `badDate(box, optional)` before saving: a half-typed date reads blank. Test: `tools/sim_pmes_dates.mjs` in the Modcraft repo.

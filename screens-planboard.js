@@ -155,8 +155,8 @@ function pbEditor(J) {
     ${J.pjos.map((p) => { const r = p._rec, dr = PB.draft[p.stage_code] || {};
       return `<tr><td>${escapeHtml(pbStageLabel(p.stage_code))}</td><td>${p._done}/${p.planned_pieces}</td><td class="small">${r ? r.load + ' ' + escapeHtml(r.unit) : '—'}</td>
         <td class="small">${r && r.start ? fmtDay(r.start) + ' → ' + fmtDay(r.end) : escapeHtml((r && r.note) || '—')}</td>
-        <td><input type="date" value="${escapeHtml(dr.start || '')}" onchange="PB.draft['${p.stage_code}'].start=this.value" ${p.status === 'done' ? 'disabled' : ''}></td>
-        <td><input type="date" value="${escapeHtml(dr.end || '')}" onchange="PB.draft['${p.stage_code}'].end=this.value" ${p.status === 'done' ? 'disabled' : ''}></td>
+        <td><input type="date" value="${escapeHtml(dr.start || '')}" onchange="PB.draft['${p.stage_code}'].start=this.value;const e=this.closest('tr').querySelectorAll('input')[1];if(!badDate(this))e.min=this.value" ${p.status === 'done' ? 'disabled' : ''}></td>
+        <td><input type="date" min="${escapeHtml(dr.start || '')}" value="${escapeHtml(dr.end || '')}" onchange="PB.draft['${p.stage_code}'].end=this.value" ${p.status === 'done' ? 'disabled' : ''}></td>
         <td>${pbPill(p.status)}</td></tr>`; }).join('')}
     </tbody></table>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
@@ -171,6 +171,10 @@ function pbUseRec(jobId) {
 }
 async function pbSave(jobId) {
   const J = pbJobs().find((x) => x.job.id === jobId); if (!J) return;
+  // A half-typed end date reads blank, and a blank end is saved as the start date: refuse it instead.
+  if (Array.from(document.querySelectorAll('.pb-edit input[type=date]:not(:disabled)')).some((b) => badDate(b, true))) return toast('One of the dates is not complete. Finish it or clear it, then save.', 'error');
+  const back = J.pjos.find((p) => { const d = PB.draft[p.stage_code] || {}; return p.status !== 'done' && d.start && d.end && d.end < d.start; });
+  if (back) return toast(pbStageLabel(back.stage_code) + ': the end date is before the start.', 'error');
   const rows = J.pjos.filter((p) => p.status !== 'done').map((p) => { const dr = PB.draft[p.stage_code] || {};
     return { stage_code: p.stage_code, start: dr.start || '', end: dr.end || dr.start || '', qty: p._rec ? p._rec.load : '', unit: p._rec ? p._rec.unit : '' }; });
   try {

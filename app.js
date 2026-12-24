@@ -661,6 +661,11 @@ function badgeForStageStatus(status) {
   return `<span class="badge ${cls}">${label}</span>`;
 }
 
+// Today here. toISOString() is UTC: it says yesterday until 8 AM.
+function todayLocal() { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+// A date box that is empty, half typed (reads blank) or holds a year like 0026.
+function badDate(box, optional) { return !box || (box.value ? !/^20\d\d-/.test(box.value) : !optional || !!(box.validity && box.validity.badInput)); }
+
 function fmtDate(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
